@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Offline • Beru</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: radial-gradient(circle at 50% 30%, #0d2e20 0%, #071710 50%, #030a06 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #ffffff; display: flex; align-items: center; justify-content: center;
+    }
+    .bg-glow {
+      position: absolute; width: 320px; height: 320px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(16, 185, 129, 0.22) 0%, rgba(5, 150, 105, 0.08) 50%, transparent 70%);
+      filter: blur(40px); pointer-events: none; animation: pulseGlow 6s ease-in-out infinite alternate;
+    }
+    @keyframes pulseGlow { 0% { transform: scale(0.9); opacity: 0.6; } 100% { transform: scale(1.15); opacity: 0.9; } }
+    .bubble {
+      position: absolute; border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.25), rgba(16, 185, 129, 0.05) 60%, rgba(255, 255, 255, 0.05));
+      border: 1px solid rgba(255, 255, 255, 0.12); pointer-events: none; filter: blur(0.5px);
+    }
+    .b1 { width: 70px; height: 70px; top: 12%; left: 10%; animation: float 9s ease-in-out infinite; }
+    .b2 { width: 110px; height: 110px; bottom: 15%; right: 8%; animation: float 11s ease-in-out infinite reverse; }
+    .b3 { width: 45px; height: 45px; top: 25%; right: 15%; animation: float 8s ease-in-out 1s infinite; }
+    .b4 { width: 55px; height: 55px; bottom: 22%; left: 14%; animation: float 10s ease-in-out 2s infinite; }
+    @keyframes float { 0%, 100% { transform: translateY(0px) rotate(0deg); } 50% { transform: translateY(-18px) rotate(10deg); } }
+    .container {
+      position: relative; z-index: 10; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; padding: 24px; max-width: 360px; width: 100%; text-align: center;
+    }
+    .orb-wrapper { position: relative; width: 130px; height: 130px; margin-bottom: 28px; display: flex; align-items: center; justify-content: center; }
+    .orb {
+      width: 100%; height: 100%; border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.28) 0%, rgba(16, 185, 129, 0.25) 30%, rgba(6, 78, 59, 0.45) 70%, rgba(2, 44, 34, 0.8) 100%);
+      box-shadow: 0 0 35px rgba(16, 185, 129, 0.35), inset 0 2px 6px rgba(255, 255, 255, 0.6), inset 0 -6px 12px rgba(0, 0, 0, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.25); backdrop-filter: blur(12px);
+      display: flex; align-items: center; justify-content: center; animation: orbFloat 4s ease-in-out infinite;
+    }
+    @keyframes orbFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+    .orb-icon { width: 52px; height: 52px; stroke: #ffffff; opacity: 0.92; filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.4)); }
+    h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; color: rgba(255, 255, 255, 0.95); margin-bottom: 8px; }
+    p.subtitle { font-size: 13px; line-height: 1.45; color: rgba(255, 255, 255, 0.62); margin-bottom: 32px; max-width: 280px; }
+    .btn-retry {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.85) 0%, rgba(5, 150, 105, 0.9) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.3); color: #ffffff; padding: 14px 38px; border-radius: 9999px;
+      font-size: 14px; font-weight: 600; cursor: pointer;
+      box-shadow: 0 4px 20px rgba(16, 185, 129, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.5);
+      animation: pulseButton 2.4s ease-in-out infinite; outline: none;
+    }
+    .btn-retry:active { transform: scale(0.96); }
+    @keyframes pulseButton {
+      0%, 100% { box-shadow: 0 4px 18px rgba(16, 185, 129, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.5); }
+      50% { box-shadow: 0 4px 28px rgba(16, 185, 129, 0.7), inset 0 1px 2px rgba(255, 255, 255, 0.7); }
+    }
+    .toast {
+      position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%) translateY(30px);
+      background: rgba(15, 23, 19, 0.92); border: 1px solid rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(16px); color: rgba(255, 255, 255, 0.9); padding: 10px 18px;
+      border-radius: 20px; font-size: 12px; font-weight: 500; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      pointer-events: none; opacity: 0; transition: all 0.25s ease; z-index: 100; white-space: nowrap;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="bg-glow"></div>
+  <div class="bubble b1"></div><div class="bubble b2"></div><div class="bubble b3"></div><div class="bubble b4"></div>
+  <div class="container">
+    <div class="orb-wrapper">
+      <div class="orb">
+        <svg class="orb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="1" y1="1" x2="23" y2="23"></line>
+          <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"></path>
+          <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"></path>
+          <path d="M10.71 5.05A16 16 0 0 1 22.56 9"></path>
+          <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"></path>
+          <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+          <line x1="12" y1="20" x2="12.01" y2="20"></line>
+        </svg>
+      </div>
+    </div>
+    <h1>No Internet Connection</h1>
+    <p class="subtitle">Please check your network and try again</p>
+    <button class="btn-retry" id="retryBtn" onclick="onRetryClick()">Try Again</button>
+  </div>
+  <div class="toast" id="toast">Still offline. Check your Wi-Fi or mobile data.</div>
+  <script>
+    var toastTimeout = null;
+    function showToast(text) {
+      var toast = document.getElementById('toast');
+      if (text) toast.textContent = text;
+      toast.classList.add('show');
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(function() { toast.classList.remove('show'); }, 2000);
+    }
+    function onRetryClick() {
+      var btn = document.getElementById('retryBtn');
+      btn.style.opacity = '0.7'; btn.textContent = 'Checking...';
+      if (window.OfflineBridge && typeof window.OfflineBridge.retry === 'function') {
+        try {
+          if (!window.OfflineBridge.retry()) showToast('Still offline. Check your Wi-Fi or mobile data.');
+        } catch (e) { showToast('Still offline. Check your Wi-Fi or mobile data.'); }
+      } else if (navigator.onLine) {
+        window.location.reload();
+      } else {
+        showToast('Still offline. Check your Wi-Fi or mobile data.');
+      }
+      setTimeout(function() { btn.style.opacity = '1'; btn.textContent = 'Try Again'; }, 700);
+    }
+  </script>
+</body>
+</html>
