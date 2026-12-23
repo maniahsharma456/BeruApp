@@ -1,0 +1,1488 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Beru — AI Voice Assistant</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://accounts.google.com/gsi/client" async defer onload="initGoogleSignIn()"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.4/purify.min.js"></script>
+    <style>
+        :root {
+            --bg-top: #071913;
+            --bg-mid: #0c2b21;
+            --bg-bot: #040c09;
+            --orb-core: #34f5c5;
+            --orb-mid: #10b981;
+            --orb-deep: #044735;
+            --orb-rim: rgba(110, 231, 183, 0.55);
+            --orb-glow: rgba(16, 185, 129, 0.42);
+            --accent: #10b981;
+            --accent-text: #6ee7b7;
+            --wave-color: #2dd4bf;
+        }
+        * { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; -webkit-tap-highlight-color: transparent; }
+        body {
+            background: radial-gradient(circle at 50% 42%, var(--bg-mid) 0%, var(--bg-top) 55%, var(--bg-bot) 100%);
+            transition: background 0.6s ease;
+            overflow: hidden;
+            user-select: none;
+        }
+        .orb-stage { position: relative; width: 245px; height: 245px; display: flex; align-items: center; justify-content: center; }
+        @media (min-width: 640px) { .orb-stage { width: 275px; height: 275px; } }
+        .orb-aura {
+            position: absolute; inset: -28px; border-radius: 50%;
+            background: radial-gradient(circle, var(--orb-glow) 0%, transparent 70%);
+            filter: blur(18px); opacity: 0.75; animation: auraBreathe 4.5s ease-in-out infinite; pointer-events: none;
+        }
+        .orb-ring { position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid var(--orb-rim); opacity: 0; pointer-events: none; }
+        .state-listening .orb-ring-1, .state-speaking .orb-ring-1 { animation: orbRipple 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
+        .state-listening .orb-ring-2, .state-speaking .orb-ring-2 { animation: orbRipple 2.2s cubic-bezier(0.16, 1, 0.3, 1) 0.75s infinite; }
+        .beru-orb {
+            position: relative; width: 100%; height: 100%; border-radius: 50%;
+            background:
+                radial-gradient(circle at 34% 28%, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0.08) 18%, transparent 45%),
+                radial-gradient(circle at 42% 38%, var(--orb-core) 0%, var(--orb-mid) 46%, var(--orb-deep) 88%, #020806 100%);
+            box-shadow: inset -18px -22px 38px rgba(0,0,0,0.65), inset 10px 12px 26px rgba(255,255,255,0.32), inset 0 0 18px var(--orb-rim), 0 22px 65px -10px var(--orb-glow);
+            border: 1px solid rgba(255,255,255,0.22);
+            animation: orbFloat 5s ease-in-out infinite; cursor: pointer;
+        }
+        .beru-orb::before {
+            content: ''; position: absolute; top: 13.5%; left: 20%; width: 24px; height: 12px; border-radius: 999px;
+            background: rgba(255,255,255,0.92); transform: rotate(-34deg); filter: blur(0.6px); box-shadow: 0 0 12px rgba(255,255,255,0.8);
+        }
+        .welcome-orb {
+            width: 92px; height: 92px; border-radius: 50%;
+            background: radial-gradient(circle at 34% 28%, rgba(255,255,255,0.65) 0%, rgba(255,255,255,0.1) 20%, transparent 48%), radial-gradient(circle at 42% 38%, var(--orb-core) 0%, var(--orb-mid) 46%, var(--orb-deep) 88%, #020806 100%);
+            box-shadow: inset -10px -12px 22px rgba(0,0,0,0.65), 0 12px 42px var(--orb-glow);
+            border: 1px solid rgba(255,255,255,0.25); animation: orbFloat 4.5s ease-in-out infinite;
+        }
+        .state-connecting .beru-orb { animation: orbPulseFast 1.1s ease-in-out infinite; }
+        .state-listening .beru-orb { animation: orbListenWave 1.6s ease-in-out infinite; }
+        .state-thinking .beru-orb { animation: orbThinkSpin 2.4s ease-in-out infinite; }
+        .state-speaking .beru-orb { animation: orbSpeakBounce 0.65s ease-in-out infinite alternate; }
+        @keyframes orbFloat { 0%,100%{transform:translateY(0) scale(1)} 50%{transform:translateY(-7px) scale(1.015)} }
+        @keyframes auraBreathe { 0%,100%{transform:scale(0.96);opacity:0.65} 50%{transform:scale(1.06);opacity:0.95} }
+        @keyframes orbRipple { 0%{transform:scale(0.98);opacity:0.75} 100%{transform:scale(1.42);opacity:0} }
+        @keyframes orbPulseFast { 0%,100%{transform:scale(0.97)} 50%{transform:scale(1.03)} }
+        @keyframes orbListenWave { 0%,100%{transform:scale(1)} 50%{transform:scale(1.055)} }
+        @keyframes orbThinkSpin { 0%,100%{transform:scale(0.96)} 50%{transform:scale(1.03)} }
+        @keyframes orbSpeakBounce { 0%{transform:scale(0.99)} 100%{transform:scale(1.065)} }
+        .glass-pill { background: rgba(255,255,255,0.06); backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,0.13); box-shadow: 0 4px 20px rgba(0,0,0,0.25); }
+        .glass-menu { background: rgba(16,28,24,0.88); backdrop-filter: blur(24px); border: 1px solid rgba(255,255,255,0.14); box-shadow: 0 24px 60px rgba(0,0,0,0.6); }
+        .glass-modal { background: linear-gradient(180deg, rgba(20,30,26,0.96) 0%, rgba(10,16,14,0.99) 100%); backdrop-filter: blur(30px); border: 1px solid rgba(255,255,255,0.14); }
+        .mic-outer-halo { width: 84px; height: 84px; border-radius: 50%; display: flex; align-items: center; justify-content: center; transition: all 0.35s ease; }
+        .mic-outer-halo.active-glow { background: radial-gradient(circle, var(--orb-glow) 0%, transparent 72%); box-shadow: 0 0 36px var(--orb-glow); }
+        .mic-btn-core { width: 68px; height: 68px; border-radius: 50%; background: rgba(255,255,255,0.08); backdrop-filter: blur(16px); border: 1.5px solid rgba(255,255,255,0.16); display: flex; align-items: center; justify-content: center; transition: transform 0.15s; }
+        .mic-btn-core:active { transform: scale(0.93); }
+        .mic-btn-core.is-active { border-color: var(--accent-text); background: rgba(255,255,255,0.14); }
+        .spinner-arc { width: 24px; height: 24px; border: 2.5px solid rgba(255,255,255,0.2); border-top-color: #fff; border-radius: 50%; animation: spin 0.85s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .beru-switch { position: relative; width: 44px; height: 24px; flex-shrink: 0; }
+        .beru-switch input { opacity: 0; width: 0; height: 0; }
+        .beru-slider { position: absolute; cursor: pointer; inset: 0; background-color: rgba(255,255,255,0.2); transition: 0.3s; border-radius: 999px; }
+        .beru-slider::before { position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px; background-color: white; transition: 0.3s; border-radius: 50%; }
+        .beru-switch input:checked + .beru-slider { background-color: var(--accent); }
+        .beru-switch input:checked + .beru-slider::before { transform: translateX(20px); }
+        .mini-floating-orb {
+            width: 58px; height: 58px; border-radius: 50%;
+            background: radial-gradient(circle at 34% 28%, rgba(255,255,255,0.65) 0%, transparent 48%), radial-gradient(circle at 42% 38%, var(--orb-core) 0%, var(--orb-mid) 48%, var(--orb-deep) 92%);
+            border: 1.5px solid rgba(255,255,255,0.3); cursor: grab; touch-action: none;
+            box-shadow: 0 8px 28px var(--orb-glow);
+        }
+        .style-pill-active {
+            background: linear-gradient(90deg, rgba(16,185,129,0.28) 0%, rgba(16,185,129,0.12) 100%);
+            border-color: var(--accent) !important;
+            color: #ffffff !important;
+        }
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 999px; }
+    </style>
+</head>
+<body class="text-white h-[100dvh] w-screen flex flex-col justify-between relative">
+    <video id="screen-capture-video" autoplay playsinline muted style="position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0"></video>
+    <canvas id="screen-capture-canvas" class="hidden"></canvas>
+    <div id="toast-box" class="fixed top-6 left-1/2 -translate-x-1/2 z-[90] w-[90%] max-w-sm pointer-events-none flex flex-col gap-2"></div>
+
+    <!-- =====================================================
+         0. FIRST-SCREEN GOOGLE LOGIN / SIGN UP GATE
+         ===================================================== -->
+    <section id="signup-gate-screen" class="fixed inset-0 z-[60] flex flex-col items-center justify-center px-5 py-6 overflow-y-auto" style="background: radial-gradient(circle at 50% 24%, var(--bg-mid) 0%, var(--bg-top) 52%, var(--bg-bot) 100%);">
+        <div class="w-full max-w-md flex flex-col items-center relative z-10 my-auto">
+            <div class="welcome-orb mb-4"></div>
+            <div class="text-center mb-6">
+                <h1 class="text-2xl sm:text-3xl font-bold text-white">Welcome to Beru</h1>
+                <p class="text-xs sm:text-sm text-white/60 mt-1.5">Login karne ke baad jis button par click karoge, uski permission Settings se open hogi</p>
+            </div>
+            <div class="w-full rounded-[30px] glass-modal p-6 space-y-4">
+                <div id="google-btn-gate" class="flex justify-center min-h-[44px]"></div>
+                <div class="flex items-center gap-3 py-0.5">
+                    <div class="h-px bg-white/12 flex-1"></div>
+                    <span class="text-[11px] uppercase tracking-wider text-white/40 font-medium">or sign up with email</span>
+                    <div class="h-px bg-white/12 flex-1"></div>
+                </div>
+                <form onsubmit="handleQuickEmailSignUp(event)" class="space-y-3">
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <input type="text" id="signup-first-name" required placeholder="First Name" class="w-full bg-white/[0.06] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none">
+                        <input type="text" id="signup-last-name" placeholder="Last Name" class="w-full bg-white/[0.06] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none">
+                    </div>
+                    <input type="email" id="signup-email" required placeholder="you@example.com" class="w-full bg-white/[0.06] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none">
+                    <button type="submit" class="w-full py-3 rounded-2xl text-sm font-semibold text-slate-950" style="background-color: var(--accent);">Create Account & Enter</button>
+                </form>
+                <div class="text-center">
+                    <button type="button" onclick="continueAsGuest()" class="text-xs text-white/60 underline">Continue as Guest</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- =====================================================
+         1. TOP HEADER BAR
+         ===================================================== -->
+    <header class="w-full px-5 pt-5 pb-2 flex items-center justify-between z-30 shrink-0">
+        <button onclick="openProfileModal()" class="w-11 h-11 rounded-full glass-pill flex items-center justify-center overflow-hidden">
+            <img id="header-avatar-img" src="" alt="Avatar" class="hidden w-full h-full object-cover" referrerpolicy="no-referrer">
+            <i id="header-avatar-icon" class="fa-regular fa-user text-white/85"></i>
+        </button>
+
+        <div class="flex flex-col items-center gap-1.5">
+            <div class="px-6 py-1.5 rounded-full glass-pill flex items-center gap-2">
+                <span class="text-sm font-medium text-white/95">Beru</span>
+                <span id="wake-word-dot" class="hidden w-2 h-2 rounded-full animate-pulse" style="background-color: var(--accent-text);"></span>
+            </div>
+            <div id="active-capabilities-bar" class="hidden items-center gap-1.5">
+                <span id="badge-screen-reading" class="hidden px-2.5 py-0.5 rounded-full text-[10px] bg-black/45 border border-white/15 text-emerald-300">Vision Active</span>
+                <span id="badge-screen-control" class="hidden px-2.5 py-0.5 rounded-full text-[10px] bg-black/45 border border-white/15 text-cyan-300">Control On</span>
+            </div>
+        </div>
+
+        <button id="menu-trigger-btn" onclick="toggleMainMenu(event)" class="relative w-11 h-11 rounded-full glass-pill flex items-center justify-center">
+            <i class="fa-solid fa-ellipsis-vertical text-white/85"></i>
+            <span id="menu-active-dot" class="hidden absolute top-2 right-2 w-2 h-2 rounded-full" style="background-color: var(--accent);"></span>
+        </button>
+    </header>
+
+    <!-- =====================================================
+         2. TOP-RIGHT DROPDOWN MENU (ROX-STYLE COMPLETE)
+         ===================================================== -->
+    <div id="top-right-menu" class="hidden fixed top-20 right-5 w-[315px] sm:w-[330px] rounded-[28px] glass-menu z-40 overflow-hidden">
+        <!-- Main Controls View -->
+        <div id="menu-controls-view" class="p-4 space-y-3.5 max-h-[78dvh] overflow-y-auto">
+            <!-- Colour > Row -->
+            <button onclick="switchMenuView('atmosphere')" class="w-full flex items-center justify-between py-1.5 px-1 rounded-xl hover:bg-white/10 transition">
+                <div class="flex items-center gap-3">
+                    <i class="fa-solid fa-palette text-white/80 text-sm w-5 text-center"></i>
+                    <span class="text-sm font-medium text-white">Colour</span>
+                </div>
+                <div class="flex items-center gap-2.5">
+                    <span id="current-theme-dot" class="w-4 h-4 rounded-full border border-white/20" style="background-color: var(--accent);"></span>
+                    <i class="fa-solid fa-chevron-right text-xs text-white/55"></i>
+                </div>
+            </button>
+            <div class="h-px bg-white/12"></div>
+
+            <!-- Screen reading -->
+            <div class="flex items-center justify-between gap-3 py-0.5">
+                <div>
+                    <p class="text-sm font-medium text-white">Screen reading</p>
+                    <p class="text-[11.5px] text-white/60 leading-snug mt-0.5">Beru can see what is on your screen</p>
+                </div>
+                <label class="beru-switch">
+                    <input type="checkbox" id="toggle-screen-reading" onchange="toggleScreenReading(this.checked)">
+                    <span class="beru-slider"></span>
+                </label>
+            </div>
+
+            <!-- Screen control -->
+            <div class="flex items-center justify-between gap-3 py-0.5">
+                <div>
+                    <p class="text-sm font-medium text-white">Screen control</p>
+                    <p class="text-[11.5px] text-white/60 leading-snug mt-0.5">Beru can tap, type and scroll for you</p>
+                </div>
+                <label class="beru-switch">
+                    <input type="checkbox" id="toggle-screen-control" onchange="toggleScreenControl(this.checked)">
+                    <span class="beru-slider"></span>
+                </label>
+            </div>
+
+            <!-- Hey Beru -->
+            <div class="flex items-center justify-between gap-3 py-0.5">
+                <div>
+                    <p class="text-sm font-medium text-white">Hey Beru</p>
+                    <p class="text-[11.5px] text-white/60 leading-snug mt-0.5">Say 'Hey Beru' to open Beru from anywhere (beta)</p>
+                    <p id="hey-beru-mini-status" class="text-[11px] mt-0.5" style="color: var(--accent-text);">Hey Beru is off.</p>
+                </div>
+                <label class="beru-switch">
+                    <input type="checkbox" id="toggle-wake-word" onchange="toggleWakeWord(this.checked)">
+                    <span class="beru-slider"></span>
+                </label>
+            </div>
+
+            <!-- Hey Beru status, sensitivity & test > -->
+            <button onclick="openWakeWordModal()" class="w-full flex items-center justify-between py-2 px-1 rounded-xl hover:bg-white/10 transition">
+                <span class="text-xs font-medium text-white/90">Hey Beru status, sensitivity &amp; test</span>
+                <i class="fa-solid fa-chevron-right text-xs text-white/55"></i>
+            </button>
+
+            <!-- Call assistant -->
+            <div class="flex items-center justify-between gap-3 py-0.5">
+                <div>
+                    <p class="text-sm font-medium text-white">Call assistant</p>
+                    <p class="text-[11.5px] text-white/60 leading-snug mt-0.5">Beru tells you who is calling and can answer or end calls by voice.</p>
+                </div>
+                <label class="beru-switch">
+                    <input type="checkbox" id="toggle-call-assistant" onchange="toggleFeatureWithPermission('callAssistant', this.checked, 'openPhoneSettings')">
+                    <span class="beru-slider"></span>
+                </label>
+            </div>
+
+            <!-- Notification access -->
+            <div class="flex items-center justify-between gap-3 py-0.5">
+                <div>
+                    <p class="text-sm font-medium text-white">Notification access</p>
+                    <p class="text-[11.5px] text-white/60 leading-snug mt-0.5">Beru can read your notifications and control music, only when you ask.</p>
+                </div>
+                <label class="beru-switch">
+                    <input type="checkbox" id="toggle-notification-access" onchange="toggleFeatureWithPermission('notificationAccess', this.checked, 'openNotificationListenerSettings')">
+                    <span class="beru-slider"></span>
+                </label>
+            </div>
+
+            <!-- Payment Safety Warning -->
+            <p class="text-[11px] text-white/50 leading-relaxed pt-1 border-t border-white/10">
+                Payment apps like Google Pay and PhonePe block payments while Beru screen access is on. Turn both switches off before paying.
+            </p>
+        </div>
+
+        <!-- Atmosphere Themes View -->
+        <div id="menu-atmosphere-view" class="hidden p-4">
+            <div class="flex items-center justify-between mb-3 px-1">
+                <span class="text-[11px] font-semibold tracking-[0.14em] text-white/55 uppercase">ATMOSPHERE</span>
+                <button onclick="switchMenuView('controls')" class="text-xs text-white/70 hover:text-white flex items-center gap-1 py-1 px-2 rounded-lg hover:bg-white/10">
+                    <i class="fa-solid fa-arrow-left text-[10px]"></i> Back
+                </button>
+            </div>
+            <div id="atmosphere-list" class="space-y-1"></div>
+        </div>
+    </div>
+
+    <!-- =====================================================
+         FLOATING MINI-BUBBLE OVERLAY
+         ===================================================== -->
+    <div id="floating-bubble-widget" class="hidden fixed bottom-28 right-5 z-40 flex flex-col items-end gap-2">
+        <div id="bubble-status-chip" class="px-3 py-1.5 rounded-2xl glass-menu text-[11px] text-white/90">Beru Bubble Active</div>
+        <div id="mini-orb-btn" onclick="handleMicButtonClick()" class="mini-floating-orb"></div>
+    </div>
+
+    <!-- =====================================================
+         3. CENTER ORB
+         ===================================================== -->
+    <main class="flex-1 flex flex-col items-center justify-center relative px-4 z-10">
+        <div id="live-caption-box" class="hidden max-w-md w-full text-center mb-5 px-4">
+            <p id="live-caption-text" onclick="openChatDrawer()" class="cursor-pointer text-xs sm:text-sm text-white/90 bg-black/40 border border-white/12 rounded-2xl px-4 py-2.5 inline-block leading-relaxed"></p>
+        </div>
+        <div id="orb-stage" class="orb-stage state-idle" onclick="handleMicButtonClick()">
+            <div class="orb-aura"></div>
+            <div class="orb-ring orb-ring-1"></div>
+            <div class="orb-ring orb-ring-2"></div>
+            <div class="beru-orb"></div>
+        </div>
+    </main>
+
+    <!-- =====================================================
+         4. BOTTOM WAVEFORM & MIC BUTTON
+         ===================================================== -->
+    <footer class="w-full pb-8 pt-2 flex flex-col items-center justify-end relative z-20 shrink-0">
+        <div class="w-full relative flex items-center justify-center h-12 mb-3">
+            <canvas id="waveform-canvas" class="w-full h-12 pointer-events-none"></canvas>
+            <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <span id="status-label" class="px-4 py-1 rounded-full text-xs sm:text-sm text-white/90">Tap the mic to start</span>
+            </div>
+        </div>
+        <div class="w-full max-w-md px-8 flex items-center justify-center relative">
+            <div id="mic-halo" class="mic-outer-halo">
+                <button id="mic-main-btn" onclick="handleMicButtonClick()" class="mic-btn-core">
+                    <i id="icon-mic-off" class="fa-solid fa-microphone-slash text-white/70 text-xl"></i>
+                    <div id="icon-connecting" class="hidden spinner-arc"></div>
+                    <i id="icon-mic-on" class="hidden fa-solid fa-microphone text-white text-xl"></i>
+                </button>
+            </div>
+            <button onclick="openChatDrawer()" class="absolute right-7 w-11 h-11 rounded-full glass-pill flex items-center justify-center text-white/75">
+                <i class="fa-regular fa-keyboard text-sm"></i>
+            </button>
+        </div>
+    </footer>
+
+    <!-- =====================================================
+         5. PROFILE & MEMORY MODAL (ROX-STYLE COMPLETE)
+         ===================================================== -->
+    <div id="profile-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-end sm:items-center justify-center">
+        <div class="glass-modal w-full max-w-md rounded-t-[32px] sm:rounded-[32px] max-h-[92dvh] flex flex-col overflow-hidden">
+            <!-- Header -->
+            <div class="px-6 pt-5 pb-4 border-b border-white/10 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-3.5">
+                    <div class="w-10 h-10 rounded-full bg-white/[0.07] border border-white/15 flex items-center justify-center">
+                        <i class="fa-regular fa-user text-white/80"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-semibold text-white">Profile &amp; Memory</h2>
+                        <p id="profile-subtitle" class="text-xs text-white/50">Saved on this device</p>
+                    </div>
+                </div>
+                <button onclick="closeProfileModal()" class="w-9 h-9 rounded-full bg-white/[0.07] border border-white/10 flex items-center justify-center text-white/75">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+
+            <!-- Scrollable Content -->
+            <div class="p-6 space-y-5 overflow-y-auto">
+                <!-- Google Account Banner -->
+                <div class="rounded-2xl bg-white/[0.05] border border-white/12 p-3.5">
+                    <div id="google-signed-out-view" class="space-y-2">
+                        <div id="google-btn-profile" class="flex justify-center min-h-[44px]"></div>
+                    </div>
+                    <div id="google-signed-in-view" class="hidden flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <img id="google-account-photo" src="" alt="Avatar" class="w-9 h-9 rounded-full object-cover bg-white/10" referrerpolicy="no-referrer">
+                            <div class="min-w-0">
+                                <p id="google-account-name" class="text-xs font-semibold text-white truncate">User</p>
+                                <p id="google-account-email" class="text-[11px] text-white/55 truncate">user@gmail.com</p>
+                            </div>
+                        </div>
+                        <button type="button" onclick="handleSignOutToGate()" class="px-3 py-1.5 rounded-xl bg-white/10 text-xs text-rose-300">Sign out</button>
+                    </div>
+                </div>
+
+                <!-- Avatar Uploader -->
+                <div class="flex flex-col items-center">
+                    <label for="avatar-file-input" class="cursor-pointer flex flex-col items-center">
+                        <div class="w-20 h-20 rounded-full border border-white/20 flex items-center justify-center overflow-hidden" style="background: radial-gradient(circle, var(--orb-mid) 0%, var(--orb-deep) 100%);">
+                            <img id="modal-avatar-preview" src="" alt="Avatar" class="hidden w-full h-full object-cover" referrerpolicy="no-referrer">
+                            <i id="modal-avatar-placeholder" class="fa-regular fa-user text-2xl text-white/85"></i>
+                        </div>
+                        <span class="text-xs text-white/55 mt-2">Tap to choose profile photo</span>
+                    </label>
+                    <input type="file" id="avatar-file-input" accept="image/*" class="hidden" onchange="handleAvatarUpload(event)">
+                </div>
+
+                <!-- First & Last Name -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="text-xs font-medium text-white/85 block mb-1.5">First Name</label>
+                        <input type="text" id="input-first-name" placeholder="e.g. Manish" class="w-full bg-white/[0.06] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="text-xs font-medium text-white/85 block mb-1.5">Last Name</label>
+                        <input type="text" id="input-last-name" placeholder="e.g. Carter" class="w-full bg-white/[0.06] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Voice Selector: Male / Female (Aoede) + 3 Style Pills -->
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-white/85 font-medium flex items-center gap-1.5">
+                            <i class="fa-solid fa-microphone-lines text-white/60"></i>
+                            <span id="voice-label-text">Voice: Female</span>
+                        </span>
+                        <span id="voice-model-name" class="text-white/50">Default voice</span>
+                    </div>
+                    <div class="grid grid-cols-2 p-1 rounded-2xl bg-black/35 border border-white/10">
+                        <button type="button" id="btn-voice-male" onclick="selectVoiceGender('male')" class="py-2 rounded-xl text-xs font-medium transition text-white/55">Male</button>
+                        <button type="button" id="btn-voice-female" onclick="selectVoiceGender('female')" class="py-2 rounded-xl text-xs font-medium transition text-white bg-white/15">Female</button>
+                    </div>
+                    <!-- Dynamic 3 Voice Style Pills (Male: Classic/Deep/Fun | Female: Classic/Sweet/Playful) -->
+                    <div id="voice-style-container" class="grid grid-cols-3 gap-2"></div>
+                </div>
+
+                <!-- Language -->
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-white/85 font-medium"><i class="fa-solid fa-language text-white/60 mr-1.5"></i>Language</span>
+                        <span class="text-white/45">Mic &amp; voice</span>
+                    </div>
+                    <select id="input-lang" onchange="updateLangHint()" class="w-full bg-white/[0.06] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none"></select>
+                    <p id="lang-hint" class="text-[11px] text-white/50"></p>
+                </div>
+
+                <!-- API Key + Show/Hide + Clear -->
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-white/85 font-medium"><i class="fa-solid fa-key text-white/60 mr-1.5"></i>API Key</span>
+                        <span class="text-white/45">Required</span>
+                    </div>
+                    <div class="relative flex items-center">
+                        <input type="password" id="input-api-key" placeholder="Paste Google Gemini API key..." class="w-full bg-white/[0.06] border border-white/12 rounded-xl pl-3.5 pr-16 py-2.5 text-sm text-white font-mono focus:outline-none">
+                        <button type="button" id="btn-toggle-key" onclick="toggleKeyVisibility()" class="absolute right-3 text-xs font-medium text-white/65">Show</button>
+                    </div>
+                    <div class="flex items-center justify-between text-[11px]">
+                        <a href="https://aistudio.google.com/apikey" target="_blank" class="text-white/50 underline">Get a free key at aistudio.google.com/apikey</a>
+                        <button type="button" onclick="clearApiKey()" class="text-white/50 hover:text-rose-400">Clear key</button>
+                    </div>
+                    <div class="flex items-center gap-2.5 pt-1">
+                        <button type="button" id="btn-check-key" onclick="checkApiKey()" class="px-4 py-1.5 rounded-full border border-white/15 bg-white/[0.06] text-xs font-medium text-white shrink-0 disabled:opacity-50"><i class="fa-solid fa-circle-check mr-1.5" style="color: var(--accent-text);"></i>Check key</button>
+                        <p id="key-status" class="text-[11px] text-white/50 leading-snug">Key daalo aur check karo</p>
+                    </div>
+                    <p class="text-[11px] text-white/50 pt-1">API key sirf is device ke storage mein save hoti hai. Kisi server par backup nahi hoti.</p>
+                </div>
+
+                <!-- AI Model -->
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-white/85 font-medium"><i class="fa-solid fa-microchip text-white/60 mr-1.5"></i>AI Model</span>
+                        <button type="button" id="btn-refresh-models" onclick="refreshModelList()" class="text-white/60 underline">Refresh list</button>
+                    </div>
+                    <select id="input-model" onchange="updateModelHint()" class="w-full bg-white/[0.06] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none"></select>
+                    <p id="model-hint" class="text-[11px] text-white/50"></p>
+                </div>
+
+                <!-- Memory -->
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-white/85 font-medium"><i class="fa-solid fa-brain text-white/60 mr-1.5"></i>Memory</span>
+                        <span class="text-white/45">Always remembered</span>
+                    </div>
+                    <textarea id="input-memory" rows="3" placeholder="Write anything you want Beru to always remember about you" class="w-full bg-white/[0.06] border border-white/12 rounded-2xl p-3.5 text-sm text-white focus:outline-none resize-none"></textarea>
+                </div>
+
+                <!-- Footer Quick Actions Card (Permissions | Report | Settings) -->
+                <div class="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 space-y-2.5">
+                    <div class="text-xs text-white/75 flex items-center gap-1.5">
+                        <i class="fa-solid fa-sparkles" style="color: var(--accent-text);"></i>
+                        <span>Created by Manish &bull; Beru Developer</span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button type="button" onclick="openWakeWordModal()" class="py-1.5 px-2 rounded-full border border-white/12 bg-white/[0.05] text-[11px] font-medium text-emerald-300 flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-shield-halved text-[10px]"></i> Permissions
+                        </button>
+                        <button type="button" onclick="sendBugReport()" class="py-1.5 px-2 rounded-full border border-white/12 bg-white/[0.05] text-[11px] font-medium text-white/80 flex items-center justify-center gap-1.5">
+                            <i class="fa-regular fa-flag text-[10px]"></i> Report
+                        </button>
+                        <button type="button" onclick="openAppSettingsPage()" class="py-1.5 px-2 rounded-full border border-white/12 bg-white/[0.05] text-[11px] font-medium text-emerald-300 flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-gear text-[10px]"></i> Settings
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Save Footer -->
+            <div class="px-6 py-4 border-t border-white/10 flex items-center justify-between shrink-0 bg-black/20">
+                <span class="text-xs text-white/45">Saved on this device only</span>
+                <button onclick="saveProfileAndMemory()" class="px-7 py-2.5 rounded-full text-sm font-semibold text-slate-950" style="background-color: var(--accent);">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================
+         6. HEY BERU STATUS, SENSITIVITY & TEST MODAL (ROX-STYLE)
+         ===================================================== -->
+    <div id="wake-word-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-[65] hidden items-end sm:items-center justify-center">
+        <div class="glass-modal w-full max-w-md rounded-t-[32px] sm:rounded-[32px] max-h-[92dvh] flex flex-col overflow-hidden">
+            <div class="px-6 pt-5 pb-3 border-b border-white/10 flex items-center justify-between shrink-0">
+                <div>
+                    <h2 class="text-base font-semibold text-white">Hey Beru Status &amp; Permissions</h2>
+                    <p id="wake-last-seen" class="text-[11px] text-white/50">Last Hey Beru: Not triggered yet</p>
+                </div>
+                <button onclick="closeWakeWordModal()" class="w-8 h-8 rounded-full bg-white/10 text-white"><i class="fa-solid fa-xmark text-xs"></i></button>
+            </div>
+
+            <div class="p-5 space-y-4 overflow-y-auto">
+                <!-- Sensitivity Toggle -->
+                <div class="rounded-2xl bg-white/[0.05] border border-white/10 p-3.5 flex items-center justify-between">
+                    <div>
+                        <p class="text-sm font-medium text-white">Sensitivity</p>
+                        <p id="sensitivity-desc" class="text-[11px] text-white/55">High: activates faster on the first match</p>
+                    </div>
+                    <div class="flex rounded-xl bg-black/40 p-1 border border-white/10">
+                        <button type="button" id="sens-normal" onclick="setSensitivity('normal')" class="px-3 py-1 rounded-lg text-xs font-medium text-white/60">Normal</button>
+                        <button type="button" id="sens-high" onclick="setSensitivity('high')" class="px-3 py-1 rounded-lg text-xs font-medium text-slate-950" style="background-color: var(--accent);">High</button>
+                    </div>
+                </div>
+
+                <!-- Live Permissions Checklist -->
+                <div class="space-y-2.5 text-xs">
+                    <div onclick="toggleWakeWord(!beruState.wakeWord); refreshPermissionsUI();" class="flex items-center justify-between py-2 border-b border-white/8 cursor-pointer">
+                        <div><p class="font-medium text-white">Hey Beru switch on</p><p class="text-white/50">Keeps Hey Beru active across restarts</p></div>
+                        <span id="perm-wake" class="text-emerald-400 font-medium">Off</span>
+                    </div>
+                    <div onclick="openAppSettingsPage()" class="flex items-center justify-between py-2 border-b border-white/8 cursor-pointer">
+                        <div><p class="font-medium text-white">Microphone</p><p class="text-white/50">Required to hear 'Hey Beru' on your phone</p></div>
+                        <span id="perm-mic" class="text-emerald-400 font-medium">Tap to allow</span>
+                    </div>
+                    <div onclick="openOverlayPermissionPage()" class="flex items-center justify-between py-2 border-b border-white/8 cursor-pointer">
+                        <div><p class="font-medium text-white">Display over other apps</p><p class="text-white/50">Lets Beru pop up automatically when you say 'Hey Beru'</p></div>
+                        <span id="perm-overlay" class="text-emerald-400 font-medium">Tap to allow</span>
+                    </div>
+                    <div onclick="openNotificationPermission()" class="flex items-center justify-between py-2 border-b border-white/8 cursor-pointer">
+                        <div><p class="font-medium text-white">Notifications</p><p class="text-white/50">Lets Beru keep listening reliably</p></div>
+                        <span id="perm-notif" class="text-emerald-400 font-medium">Tap to allow</span>
+                    </div>
+                    <div onclick="openBatterySettingsPage()" class="flex items-center justify-between py-2 cursor-pointer">
+                        <div><p class="font-medium text-white">Battery unrestricted</p><p class="text-white/50">Prevents Android from pausing Hey Beru</p></div>
+                        <span id="perm-battery" class="text-emerald-400 font-medium">Tap to allow</span>
+                    </div>
+                </div>
+
+                <!-- Motorola Background Steps Card -->
+                <div class="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 space-y-2">
+                    <p class="text-xs font-semibold text-white">Motorola background steps</p>
+                    <ul class="text-[11px] text-white/60 list-disc pl-4 space-y-1">
+                        <li>Set Battery usage for Beru to Unrestricted (disable battery optimization).</li>
+                        <li>Allow background activity so Android keeps Hey Beru listening when the screen is off.</li>
+                    </ul>
+                    <button type="button" onclick="openBatterySettingsPage()" class="mt-2 px-4 py-2 rounded-full border border-white/15 bg-white/[0.06] text-xs font-medium text-white">
+                        Open battery &amp; auto-start settings
+                    </button>
+                </div>
+
+                <!-- Test Hey Beru Section -->
+                <div class="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 space-y-3">
+                    <div class="flex items-center justify-between gap-3">
+                        <div>
+                            <p class="text-xs font-semibold text-white">Test Hey Beru</p>
+                            <p class="text-[11px] text-white/50">Checks mic &amp; detection here</p>
+                        </div>
+                        <button type="button" id="btn-test-wake" onclick="toggleWakeTest()" class="px-4 py-1.5 rounded-full bg-rose-900/60 border border-rose-500/40 text-xs font-medium text-rose-200">Start test</button>
+                    </div>
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-[11px] text-white/65"><span>Mic level</span><span id="mic-level-num">0</span></div>
+                        <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                            <div id="mic-level-bar" class="h-full rounded-full transition-all duration-100" style="width: 0%; background-color: var(--accent);"></div>
+                        </div>
+                    </div>
+                    <div class="text-xs text-white/80">Heard text: <span id="heard-text-val" class="font-medium text-emerald-300">—</span></div>
+                    <div class="rounded-xl bg-black/35 border border-white/8 p-2.5">
+                        <p class="text-[10px] text-white/45 mb-1">Last 5 recognized (RAM only)</p>
+                        <ol id="last-5-list" class="text-[11px] text-white/75 list-decimal pl-4 space-y-0.5"></ol>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-5 py-3.5 border-t border-white/10 flex justify-end gap-2 bg-black/25">
+                <button type="button" onclick="toggleWakeWord(false); refreshPermissionsUI();" class="px-5 py-2 rounded-full bg-white/10 text-xs font-medium text-white">Turn off</button>
+                <button type="button" onclick="closeWakeWordModal()" class="px-6 py-2 rounded-full text-xs font-semibold text-slate-950" style="background-color: var(--accent);">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CHAT DRAWER -->
+    <div id="chat-drawer" class="fixed inset-0 bg-black/75 z-50 hidden items-end sm:items-center justify-center">
+        <div class="glass-modal w-full max-w-lg h-[80dvh] rounded-t-[32px] sm:rounded-[32px] flex flex-col overflow-hidden">
+            <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+                <h3 class="text-sm font-semibold text-white">Beru Conversation</h3>
+                <div class="flex gap-2">
+                    <button onclick="beruState.history=[]; persistState(); renderDrawerMessages();" class="w-8 h-8 rounded-full bg-white/10 text-xs text-rose-300"><i class="fa-solid fa-trash-can"></i></button>
+                    <button onclick="closeChatDrawer()" class="w-8 h-8 rounded-full bg-white/10 text-xs"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+            </div>
+            <div id="drawer-messages" class="flex-1 overflow-y-auto p-4 space-y-3 text-sm"></div>
+            <form onsubmit="handleTextSubmit(event)" class="p-3.5 border-t border-white/10 flex gap-2">
+                <input type="text" id="drawer-text-input" placeholder="Ask Beru..." class="flex-1 bg-white/[0.07] border border-white/12 rounded-full px-4 py-2.5 text-sm text-white focus:outline-none">
+                <button type="submit" class="w-10 h-10 rounded-full text-slate-950 font-semibold" style="background-color: var(--accent);"><i class="fa-solid fa-arrow-up"></i></button>
+            </form>
+        </div>
+    </div>
+
+    <!-- OFFLINE OVERLAY -->
+    <div id="offline-overlay" class="fixed inset-0 z-[85] hidden flex-col items-center justify-center px-6 text-center" style="background: radial-gradient(circle at 50% 42%, var(--bg-mid) 0%, #030706 100%);">
+        <h2 class="text-xl font-bold text-white">No Internet Connection</h2>
+        <p class="text-xs text-white/55 mt-2">Please check your network and try again</p>
+        <button onclick="checkNetworkStatus()" class="mt-6 px-8 py-3 rounded-full text-sm font-semibold text-slate-950" style="background-color: var(--accent);">Try Again</button>
+    </div>
+
+    <script>
+        const ATMOSPHERE_THEMES = [
+            { id: 'cyber-neon', name: 'Cyber Neon', dot: '#22d3ee', vars: {'--bg-top':'#061824','--bg-mid':'#0a2e42','--bg-bot':'#030a10','--orb-core':'#67e8f9','--orb-mid':'#06b6d4','--orb-deep':'#164e63','--orb-rim':'rgba(103,232,249,0.6)','--orb-glow':'rgba(6,182,212,0.45)','--accent':'#06b6d4','--accent-text':'#67e8f9','--wave-color':'#22d3ee'} },
+            { id: 'ultra-violet', name: 'Ultra Violet', dot: '#a855f7', vars: {'--bg-top':'#160b28','--bg-mid':'#29144a','--bg-bot':'#090412','--orb-core':'#d8b4fe','--orb-mid':'#9333ea','--orb-deep':'#3b0764','--orb-rim':'rgba(216,180,254,0.58)','--orb-glow':'rgba(147,51,234,0.45)','--accent':'#a855f7','--accent-text':'#d8b4fe','--wave-color':'#c084fc'} },
+            { id: 'crimson-fire', name: 'Crimson Fire', dot: '#ef4444', vars: {'--bg-top':'#24090c','--bg-mid':'#3f1116','--bg-bot':'#0f0304','--orb-core':'#fca5a5','--orb-mid':'#ef4444','--orb-deep':'#7f1d1d','--orb-rim':'rgba(252,165,165,0.58)','--orb-glow':'rgba(239,68,68,0.44)','--accent':'#ef4444','--accent-text':'#fca5a5','--wave-color':'#f87171'} },
+            { id: 'emerald-pulse', name: 'Emerald Pulse', dot: '#10b981', vars: {'--bg-top':'#071913','--bg-mid':'#0c2b21','--bg-bot':'#040c09','--orb-core':'#34f5c5','--orb-mid':'#10b981','--orb-deep':'#044735','--orb-rim':'rgba(110,231,183,0.55)','--orb-glow':'rgba(16,185,129,0.42)','--accent':'#10b981','--accent-text':'#6ee7b7','--wave-color':'#2dd4bf'} },
+            { id: 'sunset-gold', name: 'Sunset Gold', dot: '#f59e0b', vars: {'--bg-top':'#221506','--bg-mid':'#3b250b','--bg-bot':'#0e0802','--orb-core':'#fde68a','--orb-mid':'#f59e0b','--orb-deep':'#78350f','--orb-rim':'rgba(253,230,138,0.58)','--orb-glow':'rgba(245,158,11,0.44)','--accent':'#f59e0b','--accent-text':'#fcd34d','--wave-color':'#fbbf24'} },
+            { id: 'stealth-ice', name: 'Stealth Ice', dot: '#cbd5e1', vars: {'--bg-top':'#11161d','--bg-mid':'#1e2733','--bg-bot':'#070a0e','--orb-core':'#f8fafc','--orb-mid':'#94a3b8','--orb-deep':'#334155','--orb-rim':'rgba(241,245,249,0.55)','--orb-glow':'rgba(148,163,184,0.38)','--accent':'#cbd5e1','--accent-text':'#f1f5f9','--wave-color':'#cbd5e1'} }
+        ];
+
+        // ====== GOOGLE LOGIN SETUP ======
+        // Google Cloud Console > APIs & Services > Credentials > Create OAuth client ID (Web application).
+        // Authorized JavaScript origins mein apni site ka URL daalo (jaise https://yourdomain.com), phir Client ID yahan paste karo.
+        const GOOGLE_CLIENT_ID = '1061744469384-5flr4u3ud7i5t1jq7n152mopmu657ij1.apps.googleusercontent.com';
+        const DEFAULT_MODEL = 'gemini-2.5-flash';
+        // Built-in list (Google ke deprecations page ke hisaab se). "Refresh list" dabane par aapki API key se live list aa jati hai.
+        const GEMINI_MODELS = [
+            { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (recommended)' },
+            { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite (fast & cheap)' },
+            { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (smartest)' },
+            { id: 'gemini-flash-latest', label: 'Flash Latest (auto-update alias)' },
+            { id: 'gemini-pro-latest', label: 'Pro Latest (auto-update alias)' }
+        ];
+        // srCode: browser speech-recognition code. sr:false = browser mic aam taur par support nahi karta, Gemini se awaaz samjhi jayegi.
+        const LANGUAGES = [
+            { code: 'hi-IN', name: 'हिन्दी (Hindi / Hinglish)', en: 'Hindi', sr: true },
+            { code: 'en-IN', name: 'English (India)', en: 'English', sr: true },
+            { code: 'bn-IN', name: 'বাংলা (Bengali)', en: 'Bengali', sr: true },
+            { code: 'te-IN', name: 'తెలుగు (Telugu)', en: 'Telugu', sr: true },
+            { code: 'mr-IN', name: 'मराठी (Marathi)', en: 'Marathi', sr: true },
+            { code: 'ta-IN', name: 'தமிழ் (Tamil)', en: 'Tamil', sr: true },
+            { code: 'ur-IN', name: 'اردو (Urdu)', en: 'Urdu', sr: true },
+            { code: 'gu-IN', name: 'ગુજરાતી (Gujarati)', en: 'Gujarati', sr: true },
+            { code: 'kn-IN', name: 'ಕನ್ನಡ (Kannada)', en: 'Kannada', sr: true },
+            { code: 'ml-IN', name: 'മലയാളം (Malayalam)', en: 'Malayalam', sr: true },
+            { code: 'pa-IN', name: 'ਪੰਜਾਬੀ (Punjabi)', en: 'Punjabi', sr: true, srCode: 'pa-Guru-IN' },
+            { code: 'ne-NP', name: 'नेपाली (Nepali)', en: 'Nepali', sr: true },
+            { code: 'or-IN', name: 'ଓଡ଼ିଆ (Odia)', en: 'Odia', sr: false },
+            { code: 'as-IN', name: 'অসমীয়া (Assamese)', en: 'Assamese', sr: false },
+            { code: 'sa-IN', name: 'संस्कृतम् (Sanskrit)', en: 'Sanskrit', sr: false },
+            { code: 'kok-IN', name: 'कोंकणी (Konkani)', en: 'Konkani', sr: false },
+            { code: 'mai-IN', name: 'मैथिली (Maithili)', en: 'Maithili', sr: false },
+            { code: 'doi-IN', name: 'डोगरी (Dogri)', en: 'Dogri', sr: false },
+            { code: 'ks-IN', name: 'کٲشُر (Kashmiri)', en: 'Kashmiri', sr: false },
+            { code: 'sd-IN', name: 'سنڌي (Sindhi)', en: 'Sindhi', sr: false },
+            { code: 'mni-IN', name: 'মৈতৈলোন্ (Manipuri / Meitei)', en: 'Manipuri (Meitei)', sr: false },
+            { code: 'brx-IN', name: 'बड़ो (Bodo)', en: 'Bodo', sr: false },
+            { code: 'sat-IN', name: 'ᱥᱟᱱᱛᱟᱲᱤ (Santali)', en: 'Santali', sr: false },
+            { code: 'en-US', name: 'English (US)', en: 'English', sr: true }
+        ];
+        function langInfo(code) { return LANGUAGES.find(l => l.code === code) || LANGUAGES[0]; }
+        const STORAGE_KEY = 'beru_ai_rox_v4';
+        let beruState = {
+            hasCompletedOnboarding: false, authMode: 'guest', themeId: 'emerald-pulse',
+            firstName: '', lastName: '', email: '', avatarDataUrl: '', googleUser: null,
+            voiceGender: 'male', voiceStyle: 'classic', lang: 'hi-IN', model: 'gemini-2.5-flash', modelList: [],
+            apiKey: '', memory: '', screenReading: false, screenControl: false,
+            wakeWord: false, wakeSensitivity: 'high', callAssistant: false,
+            notificationAccess: false, history: []
+        };
+        let currentStatus = 'idle';
+        let recognition = null;
+        let wakeTestRec = null;
+        let isWakeTesting = false;
+        let last5Recognized = [];
+        let screenMediaStream = null;
+        let lastErrors = [];
+        let wakeRec = null;
+        let screenWarned = false;
+        let speakId = 0;
+        let voiceWarned = false;
+        let mediaRec = null;
+        const WAKE_RE = /\b(hey|hay|hi|ok|okay|ae|aye)\s*[,.!]?\s*(beru|baru|bheru|bairu|veru|berru|bero|beroo|bhairu|barru)\b/i;
+        const STYLE_PROFILE = {
+            classic: { pitch: 1.0, rate: 1.0 }, deep: { pitch: 0.7, rate: 0.92 }, fun: { pitch: 1.25, rate: 1.12 },
+            sweet: { pitch: 1.3, rate: 0.98 }, playful: { pitch: 1.45, rate: 1.15 }
+        };
+        function escapeHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+
+        function hasNativeBridge() { return Boolean(window.AndroidBridge); }
+        function generateAvatar(name) {
+            const c = (name || 'B').trim().charAt(0).toUpperCase();
+            return `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" rx="64" fill="#10b981"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#fff" font-family="Inter,Arial" font-size="56" font-weight="700">${c}</text></svg>`)}`;
+        }
+        function loadState() { try { const r = localStorage.getItem(STORAGE_KEY); if (r) beruState = { ...beruState, ...JSON.parse(r) }; } catch (e) {} }
+        function persistState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...beruState, history: beruState.history.slice(-30) })); } catch (e) {} }
+
+        window.onload = () => {
+            loadState();
+            applyTheme(beruState.themeId, false);
+            renderThemeList();
+            if (beruState.hasCompletedOnboarding) document.getElementById('signup-gate-screen').classList.add('hidden');
+            syncAllUI();
+            initWaveformCanvas(); initDraggableMiniBubble();
+            initGoogleSignIn();
+            checkNetworkStatus();
+            window.addEventListener('online', checkNetworkStatus);
+            window.addEventListener('offline', checkNetworkStatus);
+            document.addEventListener('click', (e) => {
+                const m = document.getElementById('top-right-menu');
+                const t = document.getElementById('menu-trigger-btn');
+                if (!m.classList.contains('hidden') && !m.contains(e.target) && !t.contains(e.target)) m.classList.add('hidden');
+            });
+        };
+
+        function syncAllUI() {
+            document.getElementById('toggle-screen-reading').checked = beruState.screenReading;
+            document.getElementById('toggle-screen-control').checked = beruState.screenControl;
+            document.getElementById('toggle-wake-word').checked = beruState.wakeWord;
+            document.getElementById('toggle-call-assistant').checked = beruState.callAssistant;
+            document.getElementById('toggle-notification-access').checked = beruState.notificationAccess;
+            document.getElementById('hey-beru-mini-status').textContent = beruState.wakeWord ? 'Hey Beru is on.' : 'Hey Beru is off.';
+            document.getElementById('wake-word-dot').classList.toggle('hidden', !beruState.wakeWord);
+            document.getElementById('menu-active-dot').classList.toggle('hidden', !(beruState.screenReading || beruState.screenControl || beruState.wakeWord));
+            updateCapabilityBadges();
+            syncGoogleAuthUI();
+            updateVoiceUI();
+            renderDrawerMessages();
+            setSensitivity(beruState.wakeSensitivity, false);
+        }
+
+        function applyTheme(id, save = true) {
+            const t = ATMOSPHERE_THEMES.find(x => x.id === id) || ATMOSPHERE_THEMES[3];
+            beruState.themeId = t.id;
+            Object.entries(t.vars).forEach(([k, v]) => document.documentElement.style.setProperty(k, v));
+            const dot = document.getElementById('current-theme-dot');
+            if (dot) dot.style.backgroundColor = t.dot;
+            if (save) persistState();
+            renderThemeList();
+        }
+        function renderThemeList() {
+            const el = document.getElementById('atmosphere-list');
+            if (!el) return;
+            el.innerHTML = ATMOSPHERE_THEMES.map(t => `<button onclick="applyTheme('${t.id}')" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl ${t.id===beruState.themeId?'bg-white/15 text-white':'text-white/75 hover:bg-white/[0.07]'}"><div class="flex items-center gap-3"><span class="w-3.5 h-3.5 rounded-full" style="background:${t.dot}"></span><span class="text-sm">${t.name}</span></div>${t.id===beruState.themeId?'<i class="fa-solid fa-check text-xs"></i>':''}</button>`).join('');
+        }
+        function toggleMainMenu(e) { e.stopPropagation(); const m = document.getElementById('top-right-menu'); switchMenuView('controls'); m.classList.toggle('hidden'); }
+        function switchMenuView(v) {
+            document.getElementById('menu-controls-view').classList.toggle('hidden', v === 'atmosphere');
+            document.getElementById('menu-atmosphere-view').classList.toggle('hidden', v !== 'atmosphere');
+        }
+
+        // ---- GOOGLE LOGIN & ONBOARDING ----
+        function parseJwt(token) {
+            const p = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+            const json = decodeURIComponent(atob(p).split('').map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join(''));
+            return JSON.parse(json);
+        }
+        function handleGoogleCredential(resp) {
+            try {
+                if (!resp || !resp.credential) throw new Error('Google se token nahi mila');
+                const c = parseJwt(resp.credential);
+                if (!/^(https:\/\/)?accounts\.google\.com$/.test(c.iss)) throw new Error('Invalid Google token');
+                if (c.aud !== GOOGLE_CLIENT_ID) throw new Error('Token is app ke liye nahi hai');
+                if (!c.exp || c.exp * 1000 < Date.now()) throw new Error('Google token expire ho gaya, dobara login karein');
+                if (c.email_verified === false) throw new Error('Gmail verified nahi hai');
+                const name = c.name || c.email;
+                const first = c.given_name || (name || '').split(/\s+/)[0] || '';
+                const last = c.family_name || '';
+                beruState.googleUser = { displayName: name, email: c.email, firstName: first, lastName: last, sub: c.sub };
+                beruState.firstName = first; beruState.lastName = last; beruState.email = c.email;
+                beruState.avatarDataUrl = c.picture || generateAvatar(first);
+                beruState.authMode = 'google';
+                enterApp('Signed in as ' + name);
+            } catch (err) { showToast(err.message || 'Google login fail ho gaya', true); }
+        }
+        let googleInitDone = false;
+        const GOOGLE_BTN_HTML = '<button type="button" onclick="__ACTION__" class="w-full py-3 px-4 rounded-2xl bg-white text-slate-900 font-semibold text-sm flex items-center justify-center gap-3 shadow-lg"><svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/></svg><span>Continue with Google</span></button>';
+        function initGoogleSignIn() {
+            const targets = ['google-btn-gate', 'google-btn-profile'].map(id => document.getElementById(id)).filter(Boolean);
+            if (!targets.length) return;
+            if (!GOOGLE_CLIENT_ID) { targets.forEach(el => { el.innerHTML = GOOGLE_BTN_HTML.replace('__ACTION__', 'showGoogleSetupHelp()'); }); return; }
+            if (hasNativeBridge() && typeof window.AndroidBridge.googleSignIn === 'function') {
+                targets.forEach(el => { el.innerHTML = GOOGLE_BTN_HTML.replace('__ACTION__', 'nativeGoogleSignIn()'); });
+                return;
+            }
+            if (!(window.google && google.accounts && google.accounts.id)) return; // script onload dobara call karega
+            if (!googleInitDone) {
+                google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: handleGoogleCredential, ux_mode: 'popup' });
+                googleInitDone = true;
+            }
+            targets.forEach(el => {
+                el.innerHTML = '';
+                google.accounts.id.renderButton(el, { theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', logo_alignment: 'left', width: Math.min(360, el.offsetWidth || 300) });
+            });
+        }
+        function showGoogleSetupHelp() { showToast('Google login ke liye file mein GOOGLE_CLIENT_ID set karo', true); }
+        function nativeGoogleSignIn() { try { window.AndroidBridge.googleSignIn(); } catch (e) { showToast('Native Google login start nahi hua', true); } }
+        window.onGoogleSignIn = (idToken) => handleGoogleCredential({ credential: idToken });
+        window.onGoogleSignInError = (msg) => showToast('Google login fail: ' + (msg || 'unknown error'), true);
+        function handleQuickEmailSignUp(e) {
+            e.preventDefault();
+            beruState.firstName = document.getElementById('signup-first-name').value.trim();
+            beruState.lastName = document.getElementById('signup-last-name').value.trim();
+            beruState.email = document.getElementById('signup-email').value.trim();
+            beruState.avatarDataUrl = generateAvatar(beruState.firstName);
+            enterApp(`Welcome, ${beruState.firstName}!`);
+        }
+        function continueAsGuest() { enterApp('Welcome! Jis button par click karoge, uski permission Settings se open hogi.'); }
+        function enterApp(msg) {
+            beruState.hasCompletedOnboarding = true; persistState(); syncAllUI();
+            document.getElementById('signup-gate-screen').classList.add('hidden');
+            if (msg) showToast(msg);
+        }
+        function handleSignOutToGate() {
+            beruState.googleUser = null; beruState.hasCompletedOnboarding = false; beruState.avatarDataUrl = '';
+            beruState.authMode = 'guest';
+            try { if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect(); } catch (e) {}
+            persistState(); syncAllUI(); closeProfileModal();
+            document.getElementById('signup-gate-screen').classList.remove('hidden');
+        }
+        function syncGoogleAuthUI() {
+            const outV = document.getElementById('google-signed-out-view');
+            const inV = document.getElementById('google-signed-in-view');
+            if (beruState.googleUser) {
+                outV.classList.add('hidden'); inV.classList.remove('hidden');
+                document.getElementById('google-account-name').textContent = beruState.googleUser.displayName;
+                document.getElementById('google-account-email').textContent = beruState.googleUser.email;
+                document.getElementById('google-account-photo').src = beruState.avatarDataUrl || generateAvatar(beruState.firstName);
+            } else { outV.classList.remove('hidden'); inV.classList.add('hidden'); }
+            const hasAv = Boolean(beruState.avatarDataUrl);
+            ['header-avatar-img', 'modal-avatar-preview'].forEach(id => {
+                const el = document.getElementById(id);
+                if (hasAv) { el.src = beruState.avatarDataUrl; el.classList.remove('hidden'); } else el.classList.add('hidden');
+            });
+            document.getElementById('header-avatar-icon').classList.toggle('hidden', hasAv);
+            document.getElementById('modal-avatar-placeholder').classList.toggle('hidden', hasAv);
+        }
+        function handleAvatarUpload(e) {
+            const file = e.target.files?.[0]; if (!file) return;
+            const r = new FileReader();
+            r.onload = (ev) => { beruState.avatarDataUrl = ev.target.result; syncGoogleAuthUI(); };
+            r.readAsDataURL(file);
+        }
+
+        // ---- VOICE GENDER + STYLE (Dynamic Male: Classic/Deep/Fun | Female: Classic/Sweet/Playful) ----
+        const VOICE_STYLES = {
+            male: [
+                { id: 'classic', label: 'Classic' },
+                { id: 'deep', label: 'Deep' },
+                { id: 'fun', label: 'Fun' }
+            ],
+            female: [
+                { id: 'classic', label: 'Classic' },
+                { id: 'sweet', label: 'Sweet' },
+                { id: 'playful', label: 'Playful' }
+            ]
+        };
+
+        function selectVoiceGender(g) {
+            beruState.voiceGender = g;
+            beruState.voiceStyle = 'classic';
+            updateVoiceUI();
+        }
+
+        function selectVoiceStyle(s, preview = false) {
+            beruState.voiceStyle = s;
+            updateVoiceUI();
+            if (preview) {
+                speakBeruResponse(`Namaste! Yeh ${beruState.voiceGender} ka ${s} voice style hai.`);
+            }
+        }
+
+        function updateVoiceUI() {
+            const isF = beruState.voiceGender === 'female';
+            document.getElementById('voice-label-text').textContent = isF ? 'Voice: Female' : 'Voice: Male';
+            { const pv = pickVoice(); document.getElementById('voice-model-name').textContent = hasNativeBridge() ? 'Phone voice' : (pv.voice ? pv.voice.name : 'Default voice'); }
+            document.getElementById('btn-voice-female').className = isF
+                ? 'py-2 rounded-xl text-xs font-medium text-white bg-white/15'
+                : 'py-2 rounded-xl text-xs font-medium text-white/55';
+            document.getElementById('btn-voice-male').className = !isF
+                ? 'py-2 rounded-xl text-xs font-medium text-white bg-white/15'
+                : 'py-2 rounded-xl text-xs font-medium text-white/55';
+
+            const container = document.getElementById('voice-style-container');
+            if (container) {
+                const styles = VOICE_STYLES[beruState.voiceGender] || VOICE_STYLES.male;
+                container.innerHTML = styles.map(s => `
+                    <button type="button" onclick="selectVoiceStyle('${s.id}', true)"
+                        class="py-2 px-2.5 rounded-xl border border-white/12 bg-white/[0.04] text-xs font-medium text-white/75 flex items-center justify-between ${beruState.voiceStyle === s.id ? 'style-pill-active' : ''}">
+                        <span>${s.label}</span><i class="fa-solid fa-play text-[9px]"></i>
+                    </button>
+                `).join('');
+            }
+        }
+
+        // ---- PROFILE MODAL ----
+        function openProfileModal(focusKey = false) {
+            document.getElementById('top-right-menu').classList.add('hidden');
+            document.getElementById('input-first-name').value = beruState.firstName || '';
+            document.getElementById('input-last-name').value = beruState.lastName || '';
+            document.getElementById('input-api-key').value = beruState.apiKey || '';
+            document.getElementById('input-memory').value = beruState.memory || '';
+            renderLanguageOptions();
+            renderModelOptions();
+            updateVoiceUI(); syncGoogleAuthUI();
+            const m = document.getElementById('profile-modal'); m.classList.remove('hidden'); m.classList.add('flex');
+            if (focusKey) setTimeout(() => document.getElementById('input-api-key').focus(), 100);
+        }
+        function closeProfileModal() { const m = document.getElementById('profile-modal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+        function toggleKeyVisibility() {
+            const inp = document.getElementById('input-api-key');
+            const btn = document.getElementById('btn-toggle-key');
+            inp.type = inp.type === 'password' ? 'text' : 'password';
+            btn.textContent = inp.type === 'password' ? 'Show' : 'Hide';
+        }
+        function clearApiKey() { document.getElementById('input-api-key').value = ''; beruState.apiKey = ''; persistState(); { const ks = document.getElementById('key-status'); if (ks) { ks.textContent = 'Key daalo aur check karo'; ks.style.color = ''; } } showToast('API key cleared'); }
+        function saveProfileAndMemory() {
+            beruState.firstName = document.getElementById('input-first-name').value.trim();
+            beruState.lastName = document.getElementById('input-last-name').value.trim();
+            beruState.apiKey = document.getElementById('input-api-key').value.trim();
+            beruState.memory = document.getElementById('input-memory').value.trim();
+            beruState.lang = document.getElementById('input-lang').value;
+            beruState.model = document.getElementById('input-model').value || DEFAULT_MODEL;
+            persistState(); syncAllUI(); closeProfileModal(); showToast('Profile & Memory saved');
+        }
+
+        // ---- WAKE WORD MODAL & PERMISSIONS ----
+        function openWakeWordModal() {
+            document.getElementById('top-right-menu').classList.add('hidden');
+            refreshPermissionsUI();
+            const m = document.getElementById('wake-word-modal'); m.classList.remove('hidden'); m.classList.add('flex');
+        }
+        function closeWakeWordModal() {
+            if (isWakeTesting) toggleWakeTest();
+            const m = document.getElementById('wake-word-modal'); m.classList.add('hidden'); m.classList.remove('flex');
+        }
+        function setSensitivity(s, save = true) {
+            beruState.wakeSensitivity = s;
+            document.getElementById('sens-high').style.backgroundColor = s === 'high' ? 'var(--accent)' : 'transparent';
+            document.getElementById('sens-high').className = s === 'high' ? 'px-3 py-1 rounded-lg text-xs font-medium text-slate-950' : 'px-3 py-1 rounded-lg text-xs font-medium text-white/60';
+            document.getElementById('sens-normal').style.backgroundColor = s === 'normal' ? 'var(--accent)' : 'transparent';
+            document.getElementById('sens-normal').className = s === 'normal' ? 'px-3 py-1 rounded-lg text-xs font-medium text-slate-950' : 'px-3 py-1 rounded-lg text-xs font-medium text-white/60';
+            document.getElementById('sensitivity-desc').textContent = s === 'high' ? 'High: activates faster on the first match' : 'Normal: reduces accidental triggers';
+            if (save) persistState();
+        }
+        function toggleWakeWord(on) {
+            if (on) {
+                if (hasNativeBridge()) {
+                    if (typeof window.AndroidBridge.startWakeWord === 'function') { try { window.AndroidBridge.startWakeWord(); } catch (e) {} }
+                    else { on = false; showToast('Hey Beru ke liye APK mein startWakeWord() method chahiye', true); }
+                } else if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) {
+                    on = false; showToast('Is browser mein Hey Beru support nahi hai', true);
+                }
+            } else if (hasNativeBridge() && typeof window.AndroidBridge.stopWakeWord === 'function') {
+                try { window.AndroidBridge.stopWakeWord(); } catch (e) {}
+            }
+            beruState.wakeWord = on; persistState(); syncAllUI();
+            if (on) { startWakeListener(); if (!hasNativeBridge()) showToast('Hey Beru on (sirf jab ye page khula ho)'); else showToast('Hey Beru enabled'); }
+            else { stopWakeListener(); showToast('Hey Beru turned off'); }
+        }
+        function markWakeHeard() { const el = document.getElementById('wake-last-seen'); if (el) el.textContent = 'Last Hey Beru: ' + new Date().toLocaleTimeString(); }
+        function startWakeListener() {
+            if (!beruState.wakeWord || hasNativeBridge() || wakeRec || currentStatus !== 'idle' || isWakeTesting) return;
+            const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return;
+            const r = new SR(); wakeRec = r;
+            r.lang = 'en-IN'; r.continuous = true; r.interimResults = true;
+            r.onresult = (e) => {
+                for (let i = e.resultIndex; i < e.results.length; i++) {
+                    const res = e.results[i];
+                    if (WAKE_RE.test(res[0].transcript) && (beruState.wakeSensitivity === 'high' || res.isFinal)) {
+                        markWakeHeard(); stopWakeListener(); showToast('Hey Beru!');
+                        setTimeout(() => { if (currentStatus === 'idle') startListening(); }, 300);
+                        return;
+                    }
+                }
+            };
+            r.onerror = (e) => {
+                if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+                    showToast('Hey Beru ke liye mic permission allow karo', true);
+                    beruState.wakeWord = false; persistState(); syncAllUI();
+                }
+            };
+            r.onend = () => { if (wakeRec === r) wakeRec = null; if (beruState.wakeWord && currentStatus === 'idle') setTimeout(startWakeListener, 400); };
+            try { r.start(); } catch (err) { wakeRec = null; }
+        }
+        function stopWakeListener() {
+            if (!wakeRec) return;
+            const r = wakeRec; wakeRec = null; r.onend = null; r.onerror = null; r.onresult = null;
+            try { r.abort(); } catch (e) {}
+        }
+        window.onWakeWord = () => { markWakeHeard(); if (currentStatus === 'idle') startListening(); };
+        function refreshPermissionsUI() {
+            document.getElementById('perm-wake').textContent = beruState.wakeWord ? '✓ On' : 'Off';
+            const pm = document.getElementById('perm-mic');
+            if (hasNativeBridge()) { pm.textContent = 'Tap to check'; return; }
+            pm.textContent = 'Browser';
+            if (navigator.permissions && navigator.permissions.query) {
+                navigator.permissions.query({ name: 'microphone' }).then(p => {
+                    const set = () => { pm.textContent = p.state === 'granted' ? '✓ Allowed' : p.state === 'denied' ? 'Blocked — Settings' : 'Tap to allow'; };
+                    set(); p.onchange = set;
+                }).catch(() => {});
+            }
+        }
+        function toggleWakeTest() {
+            const btn = document.getElementById('btn-test-wake');
+            if (isWakeTesting) {
+                isWakeTesting = false; btn.textContent = 'Start test'; setTimeout(startWakeListener, 600);
+                if (wakeTestRec) try { wakeTestRec.abort(); } catch (e) {}
+                document.getElementById('mic-level-bar').style.width = '0%';
+                document.getElementById('mic-level-num').textContent = '0';
+                return;
+            }
+            const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SR) { showToast('Speech test unavailable in WebView without bridge', true); return; }
+            isWakeTesting = true; btn.textContent = 'Stop test'; stopWakeListener();
+            wakeTestRec = new SR(); wakeTestRec.lang = 'en-IN'; wakeTestRec.continuous = true; wakeTestRec.interimResults = true;
+            wakeTestRec.onresult = (e) => {
+                const txt = e.results[e.results.length - 1][0].transcript.trim();
+                const hit = WAKE_RE.test(txt); document.getElementById('heard-text-val').textContent = hit ? txt + '  ✓ Hey Beru detected' : txt; if (hit) markWakeHeard();
+                const lvl = Math.min(100, Math.max(18, txt.length * 4));
+                document.getElementById('mic-level-num').textContent = lvl;
+                document.getElementById('mic-level-bar').style.width = lvl + '%';
+                if (e.results[e.results.length - 1].isFinal) {
+                    last5Recognized.unshift(txt); last5Recognized = last5Recognized.slice(0, 5);
+                    document.getElementById('last-5-list').innerHTML = last5Recognized.map(x => `<li>${escapeHtml(x)}</li>`).join('');
+                }
+            };
+            wakeTestRec.onend = () => { if (isWakeTesting) { try { wakeTestRec.start(); } catch (e) {} } };
+            wakeTestRec.start();
+        }
+
+        // ---- NATIVE SETTINGS REDIRECTS ----
+        function openAppSettingsPage() { if (hasNativeBridge() && window.AndroidBridge.openAppSettings) window.AndroidBridge.openAppSettings(); else showToast('Open Android Settings > Apps > Beru'); }
+        function openOverlayPermissionPage() { if (hasNativeBridge() && window.AndroidBridge.openOverlaySettings) window.AndroidBridge.openOverlaySettings(); else showToast('Allow Display over other apps in Settings'); }
+        function openNotificationPermission() { if (hasNativeBridge() && window.AndroidBridge.openNotificationSettings) window.AndroidBridge.openNotificationSettings(); else showToast('Open App Notification Settings'); }
+        function openBatterySettingsPage() { if (hasNativeBridge() && window.AndroidBridge.openBatterySettings) window.AndroidBridge.openBatterySettings(); else showToast('Set Battery to Unrestricted in Settings'); }
+        function toggleFeatureWithPermission(key, enabled, bridgeMethod) {
+            if (enabled) {
+                if (hasNativeBridge() && typeof window.AndroidBridge[bridgeMethod] === 'function') { beruState[key] = true; window.AndroidBridge[bridgeMethod](); }
+                else { beruState[key] = false; showToast('Ye feature sirf Android APK mein chalta hai', true); }
+            } else beruState[key] = false;
+            persistState(); syncAllUI();
+        }
+
+        // ---- SCREEN READING / CONTROL ----
+        function updateCapabilityBadges() {
+            const bar = document.getElementById('active-capabilities-bar');
+            document.getElementById('badge-screen-reading').classList.toggle('hidden', !beruState.screenReading);
+            document.getElementById('badge-screen-control').classList.toggle('hidden', !beruState.screenControl);
+            bar.classList.toggle('hidden', !(beruState.screenReading || beruState.screenControl));
+            if (beruState.screenReading || beruState.screenControl) bar.classList.add('flex');
+        }
+        window.onScreenShareStarted = () => {
+            screenWarned = false;
+            beruState.screenReading = true; persistState(); syncAllUI();
+            showToast('Screen sharing started!');
+        };
+        window.onScreenShareStopped = () => {
+            screenWarned = false;
+            beruState.screenReading = false; persistState(); syncAllUI();
+            showToast('Screen sharing stopped');
+        };
+        window.onScreenShareError = (msg) => {
+            screenWarned = false;
+            beruState.screenReading = false; persistState(); syncAllUI();
+            showToast(msg || 'Screen share cancelled or failed', true);
+        };
+        async function toggleScreenReading(enabled) {
+            screenWarned = false;
+            beruState.screenReading = enabled; persistState(); syncAllUI();
+            if (!enabled) {
+                if (screenMediaStream) { screenMediaStream.getTracks().forEach(t => t.stop()); screenMediaStream = null; }
+                if (hasNativeBridge() && window.AndroidBridge.stopScreenShare) window.AndroidBridge.stopScreenShare();
+                return;
+            }
+            if (hasNativeBridge() && window.AndroidBridge.startScreenShare) { window.AndroidBridge.startScreenShare(); showToast('Requesting Android screen share...'); return; }
+            try {
+                screenMediaStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+                const vid = document.getElementById('screen-capture-video');
+                vid.srcObject = screenMediaStream; vid.play().catch(() => {});
+                screenMediaStream.getVideoTracks()[0].onended = () => { screenMediaStream = null; beruState.screenReading = false; persistState(); syncAllUI(); showToast('Screen sharing band ho gayi'); };
+                showToast('Screen reading active — har sawaal ke saath screen Gemini ko jayegi');
+            } catch (err) {
+                beruState.screenReading = false; persistState(); syncAllUI();
+                showToast('Screen share allow nahi hua ya is browser mein support nahi hai', true);
+            }
+        }
+        function toggleScreenControl(enabled) {
+            if (enabled) {
+                if (hasNativeBridge() && typeof window.AndroidBridge.openAccessibilitySettings === 'function') { beruState.screenControl = true; window.AndroidBridge.openAccessibilitySettings(); }
+                else { beruState.screenControl = false; showToast('Screen control sirf Android APK mein chalta hai', true); }
+            } else beruState.screenControl = false;
+            persistState(); syncAllUI();
+        }
+
+        // ---- MIC, GEMINI 2.5 FLASH & NATIVE TTS ----
+        function setBeruStatus(status, caption = null) {
+            currentStatus = status;
+            if (status === 'idle') setTimeout(startWakeListener, 600); else stopWakeListener();
+            document.getElementById('orb-stage').className = `orb-stage state-${status}`;
+            document.getElementById('icon-mic-off').classList.toggle('hidden', status !== 'idle');
+            document.getElementById('icon-connecting').classList.toggle('hidden', !(status === 'connecting' || status === 'thinking'));
+            document.getElementById('icon-mic-on').classList.toggle('hidden', !(status === 'listening' || status === 'speaking'));
+            document.getElementById('mic-halo').classList.toggle('active-glow', status !== 'idle');
+            document.getElementById('status-label').textContent = status === 'idle' ? 'Tap the mic to start' : status.charAt(0).toUpperCase() + status.slice(1) + '...';
+            if (caption !== null) {
+                document.getElementById('live-caption-text').textContent = caption;
+                document.getElementById('live-caption-box').classList.toggle('hidden', !caption);
+            }
+        }
+        function handleMicButtonClick() {
+            if (!beruState.apiKey) { showToast('Please add your Gemini API Key first', true); openProfileModal(true); return; }
+            if (currentStatus === 'speaking') { stopSpeakingAudio(); setBeruStatus('idle'); return; }
+            if (currentStatus === 'listening') {
+                if (mediaRec && mediaRec.state === 'recording') { mediaRec.stop(); return; }
+                if (recognition) { recognition._cancelled = true; try { recognition.abort(); } catch (e) {} }
+                setBeruStatus('idle'); return;
+            }
+            if (currentStatus === 'thinking' || currentStatus === 'connecting') return;
+            startListening();
+        }
+        function startListening() {
+            if (!beruState.apiKey) { showToast('Please add your Gemini API Key first', true); return; }
+            stopWakeListener(); stopSpeakingAudio();
+            if (hasNativeBridge() && typeof window.AndroidBridge.setLanguage === 'function') { try { window.AndroidBridge.setLanguage(beruState.lang); } catch (e) {} }
+            if (hasNativeBridge()) {
+                if (window.AndroidBridge.ensureMicPermission) { window.AndroidBridge.ensureMicPermission(); return; }
+                if (window.AndroidBridge.startMic) { setBeruStatus('listening', 'Listening...'); window.AndroidBridge.startMic(); return; }
+            }
+            const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+            const L = langInfo(beruState.lang);
+            if (!SR || !L.sr) { setTimeout(startGeminiRecording, 150); return; }
+            const rec = new SR(); recognition = rec; rec.lang = L.srCode || L.code; rec.interimResults = true;
+            let finalText = '';
+            rec.onstart = () => setBeruStatus('listening', 'Listening...');
+            rec.onresult = (e) => {
+                let interim = '';
+                for (let i = e.resultIndex; i < e.results.length; i++) {
+                    if (e.results[i].isFinal) finalText += e.results[i][0].transcript; else interim += e.results[i][0].transcript;
+                }
+                document.getElementById('live-caption-text').textContent = (finalText + ' ' + interim).trim();
+                document.getElementById('live-caption-box').classList.remove('hidden');
+            };
+            rec.onerror = (e) => {
+                if (e.error === 'language-not-supported') { rec._fallback = true; showToast('Is language ka browser mic nahi hai, Gemini se sun raha hoon'); setTimeout(startGeminiRecording, 150); return; }
+                if (e.error !== 'no-speech' && e.error !== 'aborted') showToast('Mic error: ' + e.error, true);
+            };
+            rec.onend = () => {
+                if (rec._cancelled || rec._fallback) return;
+                if (finalText.trim()) processUserQuery(finalText.trim()); else setBeruStatus('idle');
+            };
+            setTimeout(() => { try { rec.start(); } catch (err) { showToast('Mic start nahi ho paya, dobara try karein', true); setBeruStatus('idle'); } }, 250);
+        }
+        window.onPermissionResult = (type, granted) => { if (type === 'mic' && granted && window.AndroidBridge?.startMic) { setBeruStatus('listening', 'Listening...'); window.AndroidBridge.startMic(); } };
+        window.onMicResult = (text) => { if (text && text.trim()) processUserQuery(text.trim()); else setBeruStatus('idle'); };
+        window.onMicError = (err) => { showToast('Mic error: ' + err, true); setBeruStatus('idle'); };
+
+        function renderLanguageOptions() {
+            const sel = document.getElementById('input-lang'); if (!sel) return;
+            sel.innerHTML = LANGUAGES.map(l => `<option value="${l.code}" class="text-black">${escapeHtml(l.name)}</option>`).join('');
+            sel.value = langInfo(beruState.lang).code;
+            updateLangHint();
+        }
+        function updateLangHint() {
+            const l = langInfo(document.getElementById('input-lang').value);
+            document.getElementById('lang-hint').textContent = l.sr
+                ? 'Mic aapke browser/phone se sunega; support na ho to Gemini se sunega.'
+                : 'Is language ka mic Gemini se sunega: mic dabao, bolo, khatam hone par mic dobara dabao.';
+        }
+        async function startGeminiRecording() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { showToast('Is browser mein recording support nahi hai', true); setBeruStatus('idle'); return; }
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(m => MediaRecorder.isTypeSupported(m)) || '';
+                const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+                const chunks = []; mediaRec = rec;
+                rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+                rec.onstop = async () => {
+                    stream.getTracks().forEach(tr => tr.stop());
+                    if (mediaRec === rec) mediaRec = null;
+                    const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+                    if (rec._cancelled || blob.size < 1500) { setBeruStatus('idle'); return; }
+                    setBeruStatus('thinking', 'Samajh raha hoon...');
+                    const text = await transcribeWithGemini(blob);
+                    if (text) processUserQuery(text); else setBeruStatus('idle');
+                };
+                rec.start();
+                setBeruStatus('listening', 'Bolo... (khatam hone par mic dobara dabao)');
+                setTimeout(() => { if (mediaRec === rec && rec.state === 'recording') rec.stop(); }, 30000);
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (AC) {
+                    const ctx = new AC(); const an = ctx.createAnalyser(); an.fftSize = 1024;
+                    ctx.createMediaStreamSource(stream).connect(an);
+                    const buf = new Uint8Array(an.fftSize); const t0 = Date.now(); let spoke = false, lastVoice = t0;
+                    const tick = () => {
+                        if (mediaRec !== rec || rec.state !== 'recording') { ctx.close().catch(() => {}); return; }
+                        an.getByteTimeDomainData(buf);
+                        let sum = 0; for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+                        const now = Date.now();
+                        if (Math.sqrt(sum / buf.length) > 0.04) { spoke = true; lastVoice = now; }
+                        if (spoke && now - lastVoice > 1600) rec.stop();
+                        else if (!spoke && now - t0 > 8000) { rec._cancelled = true; rec.stop(); showToast('Kuch sunai nahi diya, dobara bolo', true); }
+                        else setTimeout(tick, 100);
+                    };
+                    tick();
+                }
+            } catch (err) { showToast('Mic permission nahi mili: ' + (err.message || err), true); setBeruStatus('idle'); }
+        }
+        async function transcribeWithGemini(blob) {
+            try {
+                const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
+                const mime = (blob.type || 'audio/webm').split(';')[0];
+                const L = langInfo(beruState.lang);
+                const prompt = `Transcribe this audio exactly as spoken. The speaker most likely speaks ${L.en}, but transcribe whatever language is spoken, in its native script. Output only the transcript, nothing else. If there is no speech, output exactly: [no speech]`;
+                const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(DEFAULT_MODEL)}:generateContent`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': beruState.apiKey },
+                    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: b64 } }] }] })
+                });
+                const d = await r.json().catch(() => ({}));
+                if (!r.ok) throw new Error(d?.error?.message || ('API Error ' + r.status));
+                const txt = (d?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
+                if (!txt || /^\[no speech\]$/i.test(txt)) { showToast('Kuch sunai nahi diya, dobara bolo', true); return ''; }
+                return txt;
+            } catch (err) { showToast('Awaaz samajh nahi paya: ' + err.message, true); return ''; }
+        }
+        async function checkApiKey() {
+            const key = (document.getElementById('input-api-key').value || '').trim().replace(/^["']|["']$/g, '');
+            const st = document.getElementById('key-status'), btn = document.getElementById('btn-check-key');
+            const show = (msg, kind) => { st.textContent = msg; st.style.color = kind === 'ok' ? '#6ee7b7' : kind === 'err' ? '#fda4af' : kind === 'warn' ? '#fcd34d' : ''; };
+            if (!key) { show('Pehle API key daalo', 'err'); return; }
+            btn.disabled = true; show('Check ho rahi hai...', '');
+            const H = { 'Content-Type': 'application/json', 'x-goog-api-key': key };
+            try {
+                const r1 = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: H });
+                const d1 = await r1.json().catch(() => ({}));
+                if (!r1.ok) {
+                    const msg = d1?.error?.message || ('Error ' + r1.status);
+                    if (r1.status === 400 || /api key not valid|API_KEY_INVALID/i.test(msg)) show('✗ API key galat hai. Dobara copy karke paste karo.', 'err');
+                    else if (r1.status === 403) show('✗ Key ko permission nahi (restricted/blocked ya Gemini API off): ' + msg, 'err');
+                    else if (r1.status === 429) show('Key sahi lagti hai par abhi limit khatam hai, thodi der baad try karo.', 'warn');
+                    else show('✗ ' + msg, 'err');
+                    return;
+                }
+                const sel = document.getElementById('input-model');
+                const model = (sel && sel.value) || beruState.model || DEFAULT_MODEL;
+                const r2 = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:countTokens`, {
+                    method: 'POST', headers: H, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'hi' }] }] })
+                });
+                const d2 = await r2.json().catch(() => ({}));
+                if (r2.ok) show('✓ Key sahi hai aur ' + model + ' chal raha hai', 'ok');
+                else if (r2.status === 404 || r2.status === 403) show('✓ Key sahi hai, par ' + model + ' aapke liye available nahi. Dusra model chuno (jaise ' + DEFAULT_MODEL + ').', 'warn');
+                else if (r2.status === 429) show('✓ Key sahi hai, par abhi limit khatam hai.', 'warn');
+                else show('✓ Key sahi hai, par model check fail: ' + (d2?.error?.message || r2.status), 'warn');
+            } catch (err) { show('✗ Internet/network problem: ' + err.message, 'err'); }
+            finally { btn.disabled = false; }
+        }
+        function currentModelList() { return (beruState.modelList && beruState.modelList.length) ? beruState.modelList : GEMINI_MODELS; }
+        function renderModelOptions() {
+            const sel = document.getElementById('input-model'); if (!sel) return;
+            const list = currentModelList().slice();
+            if (!list.some(m => m.id === beruState.model)) list.unshift({ id: beruState.model, label: beruState.model });
+            sel.innerHTML = list.map(m => `<option value="${escapeHtml(m.id)}" class="text-black">${escapeHtml(m.label)}</option>`).join('');
+            sel.value = beruState.model || DEFAULT_MODEL;
+            updateModelHint();
+        }
+        function updateModelHint() {
+            const id = (document.getElementById('input-model') || {}).value || '';
+            let msg = 'Save dabane par ye model use hoga.';
+            if (/2\.5-flash$/.test(id)) msg = 'Recommended: tez aur smart, voice chat ke liye best balance.';
+            else if (/pro/i.test(id)) msg = 'Sabse smart par slow aur mehenga, voice chat ke liye thoda dheema lag sakta hai.';
+            else if (/lite/i.test(id)) msg = 'Sabse tez aur sasta, chhote sawaalon ke liye best.';
+            else if (/latest/.test(id)) msg = 'Google jab naya model laye ye apne aap badal jata hai.';
+            else if (id === DEFAULT_MODEL) msg = 'Recommended: tez aur smart, voice ke liye best balance.';
+            document.getElementById('model-hint').textContent = msg;
+        }
+        function filterChatModels(models) {
+            const BAD = /(tts|image|live|embed|robotics|omni|transcribe|native-audio|computer-use|banana|imagen|veo|lyria|antigravity|deep-research|aqa)/i;
+            return (models || [])
+                .filter(m => /^models\/gemini-/.test(m.name) && (m.supportedGenerationMethods || []).includes('generateContent') && !BAD.test(m.name))
+                .map(m => { const id = m.name.replace('models/', ''); return { id, label: (m.displayName ? m.displayName + ' ' : '') + '(' + id + ')' }; })
+                .sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }));
+        }
+        async function refreshModelList() {
+            const key = (document.getElementById('input-api-key').value || beruState.apiKey || '').trim();
+            if (!key) { showToast('Pehle API key daalo', true); return; }
+            const btn = document.getElementById('btn-refresh-models'); btn.textContent = 'Loading...';
+            try {
+                let all = [], token = '';
+                for (let i = 0; i < 4; i++) {
+                    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200' + (token ? '&pageToken=' + encodeURIComponent(token) : ''), { headers: { 'x-goog-api-key': key } });
+                    const d = await r.json();
+                    if (!r.ok) throw new Error(d?.error?.message || ('API Error ' + r.status));
+                    all = all.concat(d.models || []); token = d.nextPageToken || ''; if (!token) break;
+                }
+                const list = filterChatModels(all);
+                if (!list.length) throw new Error('Koi chat model nahi mila');
+                beruState.modelList = list; persistState(); renderModelOptions();
+                showToast(list.length + ' models mile');
+            } catch (err) { showToast('Model list nahi aayi: ' + err.message, true); }
+            finally { btn.textContent = 'Refresh list'; }
+        }
+        function buildContents() {
+            const msgs = [];
+            for (const m of beruState.history.slice(-12)) {
+                const role = m.role === 'user' ? 'user' : 'model';
+                if (msgs.length && msgs[msgs.length - 1].role === role) msgs[msgs.length - 1].parts[0].text += '\n' + m.text;
+                else msgs.push({ role, parts: [{ text: m.text }] });
+            }
+            while (msgs.length && msgs[0].role !== 'user') msgs.shift();
+            return msgs;
+        }
+        async function captureScreenFrameBase64() {
+            if (!beruState.screenReading) return null;
+            try {
+                if (hasNativeBridge() && typeof window.AndroidBridge.getScreenFrame === 'function') {
+                    const b = window.AndroidBridge.getScreenFrame();
+                    return b ? String(b).replace(/^data:image\/\w+;base64,/, '') : null;
+                }
+                if (screenMediaStream && screenMediaStream.active) {
+                    const v = document.getElementById('screen-capture-video');
+                    if (v.srcObject !== screenMediaStream) v.srcObject = screenMediaStream;
+                    try { await v.play(); } catch (e) {}
+                    if (v.readyState < 2) await new Promise(r => { v.onloadeddata = r; setTimeout(r, 1500); });
+                    if (!v.videoWidth) return null;
+                    const scale = Math.min(1, 1024 / v.videoWidth);
+                    const c = document.getElementById('screen-capture-canvas');
+                    c.width = Math.round(v.videoWidth * scale); c.height = Math.round(v.videoHeight * scale);
+                    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+                    return c.toDataURL('image/jpeg', 0.7).split(',')[1];
+                }
+            } catch (e) {}
+            return null;
+        }
+        async function processUserQuery(userText) {
+            setBeruStatus('thinking', userText);
+            beruState.history.push({ role: 'user', text: userText }); persistState(); renderDrawerMessages();
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 30000);
+            try {
+                const contents = buildContents();
+                let sys = `You are Beru, a helpful Hindi/Hinglish/English AI assistant. Voice style: ${beruState.voiceStyle}. Keep replies short (1-3 sentences). Reply in the language the user speaks. The user's preferred language is ${langInfo(beruState.lang).en}; if they speak or write it, reply in it using its native script.` + (beruState.memory ? ' Memory: ' + beruState.memory : '');
+                const frame = await captureScreenFrameBase64();
+                if (frame && contents.length) {
+                    contents[contents.length - 1].parts.push({ inline_data: { mime_type: 'image/jpeg', data: frame } });
+                    sys += " A screenshot of the user's current screen is attached to their latest message; use it when relevant.";
+                } else if (beruState.screenReading && !screenWarned) {
+                    screenWarned = true; showToast('Screen frame nahi mil paya — Beru ko abhi screen nahi dikh rahi', true);
+                }
+                const call = async (m) => {
+                    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
+                        method: 'POST', signal: ctrl.signal,
+                        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': beruState.apiKey },
+                        body: JSON.stringify({ system_instruction: { parts: [{ text: sys }] }, contents })
+                    });
+                    let d = {}; try { d = await r.json(); } catch (e) {}
+                    return { res: r, data: d };
+                };
+                let model = beruState.model || DEFAULT_MODEL;
+                let { res, data } = await call(model);
+                if (!res.ok && model !== DEFAULT_MODEL && (res.status === 404 || /not found|no longer|not supported|retired|not available|access/i.test(data?.error?.message || ''))) {
+                    const bad = model; model = DEFAULT_MODEL; beruState.model = model; persistState();
+                    showToast(bad + ' available nahi hai, ' + DEFAULT_MODEL + ' use kar raha hoon');
+                    ({ res, data } = await call(model));
+                }
+                if (!res.ok) throw new Error(data?.error?.message || ('API Error ' + res.status));
+                const parts = data?.candidates?.[0]?.content?.parts || [];
+                let reply = parts.map(p => p.text || '').join('').trim();
+                if (!reply) reply = data?.promptFeedback?.blockReason ? 'Maaf kijiye, is sawaal ka jawab main nahi de sakta.' : 'Koi jawab nahi mila, dobara try karein.';
+                beruState.history.push({ role: 'model', text: reply }); persistState(); renderDrawerMessages();
+                speakBeruResponse(reply);
+            } catch (err) {
+                const last = beruState.history[beruState.history.length - 1];
+                if (last && last.role === 'user' && last.text === userText) beruState.history.pop();
+                persistState(); renderDrawerMessages();
+                showToast(err.name === 'AbortError' ? 'Request time out ho gayi, dobara try karein' : err.message, true);
+                setBeruStatus('idle');
+            } finally { clearTimeout(timer); }
+        }
+        function pickVoice() {
+            const prof = STYLE_PROFILE[beruState.voiceStyle] || STYLE_PROFILE.classic;
+            let pitch = prof.pitch, rate = prof.rate, voice = null, noVoice = false;
+            if ('speechSynthesis' in window) {
+                const all = window.speechSynthesis.getVoices() || [];
+                const lang = beruState.lang || 'hi-IN', base = lang.split('-')[0].toLowerCase();
+                const norm = (v) => v.lang.replace('_', '-').toLowerCase();
+                let pool = all.filter(v => norm(v) === lang.toLowerCase());
+                if (!pool.length) pool = all.filter(v => norm(v).startsWith(base));
+                if (!pool.length && /^(hi|en)$/.test(base)) pool = all.filter(v => /^(hi|en)/i.test(v.lang));
+                noVoice = !pool.length;
+                const isF = beruState.voiceGender === 'female';
+                const FEM = /female|woman|zira|heera|swara|neerja|kalpana|aria|jenny|samantha|priya|veena|lekha|kanya|aditi/i;
+                const MAL = /\bmale\b|hemant|ravi|prabhat|madhur|david|mark|rishi|aaditya|james|daniel/i;
+                voice = pool.find(v => isF ? FEM.test(v.name) : (MAL.test(v.name) && !FEM.test(v.name))) || null;
+                if (!voice && pool.length) { voice = pool[0]; pitch *= isF ? 1.1 : 0.85; }
+            }
+            return { voice, noVoice, pitch: Math.min(2, Math.max(0.1, pitch)), rate: Math.min(2, Math.max(0.5, rate)) };
+        }
+        if ('speechSynthesis' in window) window.speechSynthesis.onvoiceschanged = () => updateVoiceUI();
+        window.onSpeakDone = () => { if (currentStatus === 'speaking') setBeruStatus('idle'); };
+        function speakBeruResponse(text) {
+            stopSpeakingAudio();
+            const id = ++speakId;
+            const clean = text.replace(/[#*_`~>\[\]]/g, '').trim();
+            setBeruStatus('speaking', text);
+            if (hasNativeBridge() && window.AndroidBridge.speak) {
+                const pv = pickVoice();
+                if (typeof window.AndroidBridge.speakWithOptions === 'function') {
+                    window.AndroidBridge.speakWithOptions(clean, beruState.voiceGender, beruState.voiceStyle, pv.pitch, pv.rate, beruState.lang || 'hi-IN');
+                } else {
+                    window.AndroidBridge.speak(clean);
+                }
+                setTimeout(() => { if (id === speakId && currentStatus === 'speaking') setBeruStatus('idle'); }, Math.max(1800, Math.min(25000, clean.length * 75)));
+                return;
+            }
+            if ('speechSynthesis' in window) {
+                const u = new SpeechSynthesisUtterance(clean);
+                const pv = pickVoice();
+                if (pv.voice) u.voice = pv.voice;
+                if (pv.noVoice && !voiceWarned) { voiceWarned = true; showToast('Is language ki awaaz is device mein nahi hai, jawab text mein padh lo'); }
+                u.lang = pv.voice ? pv.voice.lang : (beruState.lang || 'hi-IN'); u.pitch = pv.pitch; u.rate = pv.rate;
+                u.onend = u.onerror = () => { if (id === speakId && currentStatus === 'speaking') setBeruStatus('idle'); };
+                window.speechSynthesis.speak(u);
+            } else setBeruStatus('idle');
+        }
+        function sendBugReport() {
+            const info = {
+                app: 'Beru', time: new Date().toISOString(), userAgent: navigator.userAgent, native: hasNativeBridge(),
+                theme: beruState.themeId, lang: beruState.lang, wakeWord: beruState.wakeWord, screenReading: beruState.screenReading,
+                screenControl: beruState.screenControl, hasApiKey: Boolean(beruState.apiKey), recentErrors: lastErrors
+            };
+            const txt = JSON.stringify(info, null, 2);
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => showToast('Report details copy ho gaye — developer ko bhej do'), () => showToast('Copy nahi ho paya', true));
+            else showToast('Copy support nahi hai', true);
+        }
+        function stopSpeakingAudio() {
+            if (hasNativeBridge() && window.AndroidBridge.stopSpeaking) try { window.AndroidBridge.stopSpeaking(); } catch (e) {}
+            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        }
+
+        // ---- CHAT, TOAST, OFFLINE, WAVEFORM ----
+        function openChatDrawer() { document.getElementById('top-right-menu').classList.add('hidden'); renderDrawerMessages(); const d = document.getElementById('chat-drawer'); d.classList.remove('hidden'); d.classList.add('flex'); }
+        function closeChatDrawer() { const d = document.getElementById('chat-drawer'); d.classList.add('hidden'); d.classList.remove('flex'); }
+        function handleTextSubmit(e) { e.preventDefault(); const i = document.getElementById('drawer-text-input'); const t = i.value.trim(); if (!t) return; i.value = ''; closeChatDrawer(); processUserQuery(t); }
+        function renderDrawerMessages() {
+            const box = document.getElementById('drawer-messages');
+            box.innerHTML = beruState.history.map(m => m.role === 'user'
+                ? `<div class="flex justify-end"><div class="max-w-[82%] px-4 py-2 rounded-2xl text-slate-950 font-medium" style="background:var(--accent)">${escapeHtml(m.text)}</div></div>`
+                : `<div class="flex justify-start"><div class="max-w-[85%] px-4 py-2 rounded-2xl bg-white/10 text-white">${window.marked&&window.DOMPurify?DOMPurify.sanitize(marked.parse(m.text)):escapeHtml(m.text)}</div></div>`
+            ).join('');
+            box.scrollTop = box.scrollHeight;
+        }
+        function showToast(msg, isError = false) {
+            const b = document.getElementById('toast-box');
+            const d = document.createElement('div');
+            d.className = `px-4 py-2.5 rounded-2xl text-xs font-medium text-center border shadow-xl ${isError?'bg-rose-950/90 border-rose-500/40 text-rose-200':'bg-black/80 border-white/15 text-white'}`;
+            if (isError) { lastErrors.push(msg); lastErrors = lastErrors.slice(-5); } d.textContent = msg; b.appendChild(d); setTimeout(() => d.remove(), 3200);
+        }
+        function checkNetworkStatus() {
+            const o = document.getElementById('offline-overlay');
+            if (!navigator.onLine) { o.classList.remove('hidden'); o.classList.add('flex'); }
+            else { o.classList.add('hidden'); o.classList.remove('flex'); }
+        }
+        function initWaveformCanvas() {
+            const canvas = document.getElementById('waveform-canvas'); const ctx = canvas.getContext('2d'); let phase = 0;
+            const resize = () => { const dpr = window.devicePixelRatio || 1; canvas.width = canvas.offsetWidth * dpr; canvas.height = canvas.offsetHeight * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+            resize(); window.addEventListener('resize', resize);
+            (function draw() {
+                const w = canvas.offsetWidth, h = canvas.offsetHeight, cy = h / 2;
+                ctx.clearRect(0, 0, w, h); ctx.beginPath(); ctx.lineWidth = 2; ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--wave-color').trim() || '#2dd4bf';
+                const amp = currentStatus === 'listening' ? 10 : currentStatus === 'speaking' ? 12 : 2.5;
+                for (let x = 0; x <= w; x += 3) { const env = Math.sin((x / w) * Math.PI); const y = cy + Math.sin(x * 0.025 + phase) * amp * env; if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+                ctx.stroke(); phase += currentStatus === 'idle' ? 0.03 : 0.12; requestAnimationFrame(draw);
+            })();
+        }
+
+        function initDraggableMiniBubble() {
+            const widget = document.getElementById('floating-bubble-widget');
+            const orb = document.getElementById('mini-orb-btn');
+            if (!widget || !orb) return;
+            let dragging = false, moved = false, startX = 0, startY = 0, initL = 0, initT = 0;
+            orb.addEventListener('pointerdown', (e) => {
+                dragging = true; moved = false;
+                startX = e.clientX; startY = e.clientY;
+                const r = widget.getBoundingClientRect(); initL = r.left; initT = r.top;
+                orb.setPointerCapture(e.pointerId);
+            });
+            orb.addEventListener('pointermove', (e) => {
+                if (!dragging) return;
+                const dx = e.clientX - startX, dy = e.clientY - startY;
+                if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
+                if (moved) {
+                    widget.style.right = 'auto'; widget.style.bottom = 'auto';
+                    widget.style.left = Math.max(8, Math.min(window.innerWidth - 70, initL + dx)) + 'px';
+                    widget.style.top = Math.max(60, Math.min(window.innerHeight - 90, initT + dy)) + 'px';
+                }
+            });
+            orb.addEventListener('pointerup', (e) => {
+                dragging = false; orb.releasePointerCapture(e.pointerId);
+                if (moved) e.stopPropagation();
+            });
+        }
+    </script>
+</body>
+</html>
